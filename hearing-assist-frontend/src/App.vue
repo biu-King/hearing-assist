@@ -54,6 +54,10 @@
                 历史记录
                 <span v-if="historyItems.length" class="app-nav__badge">{{ historyItems.length }}</span>
               </button>
+              <!-- 求助短语：突发或说不清时，1 次点击打开大字+朗读的求助短句 -->
+              <button class="app-nav__item" type="button" @click="quickHelpOpen = true">
+                求助短语
+              </button>
               <!-- 紧急卡放在导航最后但常驻可见：突发情况下用户只有一两秒的耐心，
                    从任何页面点一次就能全屏展示 -->
               <button class="app-nav__item app-nav__item--sos" type="button" @click="emergencyOpen = true">
@@ -427,6 +431,7 @@
 
     <!-- 紧急沟通卡：全屏高对比大字，断网也能打开（本机缓存优先） -->
     <EmergencyCard v-model:open="emergencyOpen" />
+    <QuickHelp v-model:open="quickHelpOpen" />
 
     <!-- 知情同意 / 隐私说明弹窗 -->
     <ConsentDialog
@@ -474,6 +479,7 @@ import CoachPanel from './components/CoachPanel.vue'
 import ChecklistPanel from './components/ChecklistPanel.vue'
 import TranscriptTimeline from './components/TranscriptTimeline.vue'
 import EmergencyCard from './components/EmergencyCard.vue'
+import QuickHelp from './components/QuickHelp.vue'
 import { currentConversation, closeConversation, listConversations, conversationRecords } from './api/extension.js'
 
 /** 知情同意的本地存储键；改动说明内容时可升版本号以重新征询 */
@@ -567,7 +573,9 @@ const recordPanelEl = ref(null)
 /** 抽屉当前展示的内容：null(关闭) | playbook(场景剧本) | terms(我的词库) | history(历史记录) */
 const drawerMode = ref(null)
 /** 紧急沟通卡是否全屏展开 */
-const emergencyOpen = ref(false)/** 抽屉面板 DOM 引用（打开后聚焦关闭按钮） */
+const emergencyOpen = ref(false)
+/** F6 求助短语弹窗开关 */
+const quickHelpOpen = ref(false)/** 抽屉面板 DOM 引用（打开后聚焦关闭按钮） */
 const drawerEl = ref(null)
 /** 触发抽屉的顶栏按钮（关闭后把焦点还回去，键盘用户不至于迷失） */
 const drawerTriggerEl = ref(null)

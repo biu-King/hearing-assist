@@ -25,7 +25,7 @@
       >
         <span class="tl__no" aria-hidden="true">{{ item.no }}</span>
         <div class="tl__body">
-          <p class="tl__text">{{ item.rec.transcript }}</p>
+          <p class="tl__text"><template v-for="(seg, i) in splitHighlight(item.rec.transcript)" :key="`hl-${i}`"><mark v-if="seg.hit" class="hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></p>
           <p class="tl__meta">
             <span v-if="isMock(item.rec)" class="tl__tag tl__tag--mock">示例</span>
             <span v-if="isKey(item.rec.transcript)" class="tl__tag">关键信息</span>
@@ -55,6 +55,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { gapBetween } from '../utils/time.js'
+import { splitHighlight } from '../utils/highlight.js'
 
 const props = defineProps({
   /** 会话内的沟通记录，按时间正序 */
@@ -233,6 +234,15 @@ function formatTime (value) {
   font-size: var(--fs-body);
   line-height: 1.65;
   color: var(--c-text);
+}
+
+/* F7 关键信息高亮 */
+.tl__text .hl {
+  color: inherit;
+  font-weight: 700;
+  background-color: #ffe9a8;
+  border-radius: 3px;
+  padding: 0 2px;
 }
 
 /* 关键轮次：序号点转朱砂，正文加左侧朱砂竖条 */

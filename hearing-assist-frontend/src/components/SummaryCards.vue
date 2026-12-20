@@ -14,7 +14,7 @@
 
     <!-- 英雄卡：对方原话（全屏最核心的内容，字号最大） -->
     <article class="hero" :class="{ 'hero--empty': !transcript }">
-      <p v-if="transcript" class="hero__text" aria-live="polite">{{ transcript }}</p>
+      <p v-if="transcript" class="hero__text" aria-live="polite"><template v-for="(seg, i) in heroSegs" :key="`hl-${i}`"><mark v-if="seg.hit" class="hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></p>
       <template v-else>
         <span class="hero__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -182,6 +182,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { speakSmart, speechState, stopSpeaking } from '../utils/speech.js'
+import { splitHighlight } from '../utils/highlight.js'
 import { PLAYBOOKS } from '../data/playbooks.js'
 
 const props = defineProps({
@@ -236,6 +237,8 @@ function speakReply (item, index) {
 }
 
 const todos = computed(() => normalizeList(props.summary && props.summary.todos))
+/** F7：把原话里的时间/金额/剂量/日期等关键信息标出来 */
+const heroSegs = computed(() => splitHighlight(props.transcript))
 /** 人物字段非空才显示卡片：降级摘要里该字段固定为空，不留一张「—」占位卡 */
 const hasPerson = computed(() => {
   const p = props.summary && props.summary.person
@@ -379,6 +382,15 @@ function value (v) {
     letter-spacing: 0.01em;
     color: var(--c-text);
     text-wrap: pretty;
+  }
+
+  /* F7 关键信息高亮：时间/金额/剂量/楼层等最怕记错的内容 */
+  .hl {
+    color: var(--c-text);
+    font-weight: 800;
+    background-color: #ffe9a8;
+    border-radius: 4px;
+    padding: 0 3px;
   }
 
   /* 空态：居中的等待区。
