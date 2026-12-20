@@ -141,4 +141,6 @@
 | V3.4 | 全量回归 + 记忆归档 | 公网 API 回归 6 项 PASS、浏览器抽验 4 项 PASS（求助短语、关键高亮、console 0 error）；论文/开题/任务书文档按用户要求等系统最终定型后再同步 |
 | V3.5 | 候选多样性重排 + F10 一页纪要文本导出 | 同一意图簇最多 2 条、跨方向候选；分享卡新增「导出文本」(.txt)，浏览器已验证按钮与生成流程 PASS |
 | V3.6 | F8 实时字幕兜底复测 | 无头浏览器中 `webkitSpeechRecognition.start()` 后 onstart/onerror/onresult 均不触发（无麦克风硬件），无法证实可用 → 保持不展示入口 |
+| V3.7 | 历史采纳复用（per-user 个性化）+ 预测评估基线 + 模型健康核查 | `SuggestService.personalAdopted` 复用近 30 天采纳句（≤3 条，source=personal，0.88）；50 条抽样基线 Top-1/Top-3 100%、L1 平均 0.034ms；`/api/ext/llm/health` 显示千帆 account_overdue 仍降级 |
+| V3.8 | 免费 API 实测评估 + 规则兜底强化 | 千帆免费模型同账号 403；Pollinations 限流 1 次/45 秒且别名异常、Hack Club 404 → 不接入；`LLMService` 新增 `extractPerson()` 角色词典与常见场所地点识别；评估记录见 `D:\trae\hearing-assist\免费API评估_2026-12-20.md` |
 | V3.7 | 历史采纳复用（per-user 个性化）+ 预测评估基线 + 模型健康核查 | `SuggestService.personalAdopted` 复用近 30 天采纳句（上限 3 条，source=personal，score 0.88）；50 条抽样基线 Top-1/Top-3 100%、L1 平均 0.034ms；`/api/ext/llm/health` 显示千帆账号欠费（account_overdue）仍降级 |

@@ -588,8 +588,7 @@ public class LLMService {
         degraded.put("summary", summary.isEmpty() ? "（无文本输入）" : summary);
         degraded.put("time", time);
         degraded.put("place", place);
-        // 人物字段是模型能力，规则抽取不臆测；留空串保持字段齐全，前端按空值隐藏
-        degraded.put("person", "");
+        degraded.put("person", extractPerson(safe));
         degraded.put("key_request", keyRequest);
         degraded.put("todos", extractTodos(safe));
         degraded.put("reply_suggestions", buildDegradedReplies(time, place, keyRequest));
@@ -664,12 +663,31 @@ public class LLMService {
     /** 日期表达：3月5日、12月31号 */
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{1,2}月\\d{1,2}[日号]");
 
-    /** 地点表达：二楼、门诊三楼、3号窗口、人民广场站 */
+    /** 地点表达：二楼、门诊三楼、3号窗口、人民广场站、医院/药店/政务大厅等 */
     private static final Pattern PLACE_PATTERN = Pattern.compile(
             "(\\d{1,2}|[一二三四五六七八九十]{1,2})楼"
                     + "|[\\u4e00-\\u9fa5]{2,6}(门诊|急诊|药房|收费处|挂号处|检验科|放射科|超声科|内科|外科|儿科|口腔科|眼科)"
                     + "|\\d{1,3}号(窗口|柜台|诊室)"
-                    + "|[\\u4e00-\\u9fa5]{2,5}(站|出口|入口|路口|大门)");
+                    + "|[\\u4e00-\\u9fa5]{2,5}(站|出口|入口|路口|大门)"
+                    + "|[\\u4e00-\\u9fa5]{0,4}(医院|药店|超市|银行|政务大厅|服务大厅|服务台|派出所|社区|学校|公司)");
+
+    /** 人物角色词典：命中即作为「人物」字段的规则抽取结果（不臆测具体人名） */
+    private static final Pattern PERSON_PATTERN = Pattern.compile(
+            "医生|大夫|护士|药师|店员|老板|工作人员|服务员|司机|师傅|老师|客服|保安|快递员|外卖员|窗口人员");
+
+    /**
+     * 抽取人物角色，最多返回两种，用「、」连接。
+     * 只识别常见社会角色词，不猜具体姓名，避免编造。
+     */
+    private String extractPerson(String text) {
+        List<String> hits = new ArrayList<>();
+        Matcher m = PERSON_PATTERN.matcher(text);
+        while (m.find() && hits.size() < 2) {
+            String hit = m.group();
+            if (!hits.contains(hit)) hits.add(hit);
+        }
+        return String.join("、", hits);
+    }
 
     /** 祈使/诉求线索词：命中即认为该片段包含可执行信息；「要(?!是)」用于排除「要是」这种假设连词 */
     private static final Pattern TODO_HINT = Pattern.compile(
