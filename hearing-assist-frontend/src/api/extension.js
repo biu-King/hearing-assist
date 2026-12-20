@@ -104,6 +104,18 @@ export async function fetchSuggest (text, scene, conversationId) {
   return data.data || { candidates: [], degraded: true }
 }
 
+/**
+ * 上报表达预测的采用/忽略。
+ *
+ * 调用方不需要等待结果：个性化排序是「下次更准」，不是「这次必须成功」，
+ * 失败也不应影响输入与朗读。
+ *
+ * @param {{text:string, candidate:string, action:'adopt'|'ignore', scene?:string}} payload
+ */
+export function sendSuggestFeedback (payload) {
+  return http.post('/ext/suggest/feedback', payload, { timeout: 4000 })
+}
+
 // ==================== M2 词库 ====================
 
 export function listTerms () {

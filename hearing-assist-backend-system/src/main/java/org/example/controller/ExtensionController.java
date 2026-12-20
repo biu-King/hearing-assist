@@ -202,6 +202,26 @@ public class ExtensionController {
         }
     }
 
+    /**
+     * 记录表达预测的采用/忽略，用于个性化排序。
+     *
+     * body: {text, candidate, action: adopt|ignore, scene}
+     * 只写日志，不返回业务数据；前端不等待结果，失败也不打扰用户。
+     */
+    @PostMapping(value = "/suggest/feedback", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> suggestFeedback(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String action = str(body.get("action")).trim().toLowerCase();
+        if (!List.of("adopt", "ignore").contains(action)) return fail(result, "未知的反馈动作");
+        String candidate = str(body.get("candidate")).trim();
+        // 采用必须有具体候选句；忽略可以只记触发它的输入
+        if ("adopt".equals(action) && candidate.isEmpty()) return fail(result, "缺少候选内容");
+        suggestService.feedback(uid, str(body.get("text")), candidate, action, str(body.get("scene")));
+        return ok(result, null);
+    }
+
     // ==================== M2 词库 ====================
 
     /** 查询当前用户词库 */

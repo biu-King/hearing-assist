@@ -144,7 +144,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { PHRASE_GROUPS, suggestLocal } from '../data/phrases.js'
-import { fetchSuggest } from '../api/extension.js'
+import { fetchSuggest, sendSuggestFeedback } from '../api/extension.js'
 import { SPEECH_RATES, speakSmart, speechState, stopSpeaking } from '../utils/speech.js'
 
 const props = defineProps({
@@ -218,6 +218,23 @@ let debounceTimer = null
 let requestSeq = 0
 /** 同一句话只向后端要一次；后端另有 5 分钟缓存 */
 const remoteCache = new Map()
+/** 产生当前这批候选的输入，反馈上报时要带上它 */
+let lastInput = ''
+/** 已上报过的「动作|输入|候选」，避免同一句话反复写日志 */
+const reportedKeys = new Set()
+
+/**
+ * 上报采用/忽略。失败静默：个性化排序是「下次更准」，
+ * 不能因为它影响本次输入与朗读。
+ */
+function reportFeedback (candidate, action) {
+  const input = lastInput
+  if (!input || !candidate) return
+  const key = `${action}|${input}|${candidate}`
+  if (reportedKeys.has(key)) return
+  reportedKeys.add(key)
+  sendSuggestFeedback({ text: input, candidate, action, scene: props.scene }).catch(() => {})
+}
 
 /**
  * 输入变化时刷新候选。
@@ -236,11 +253,15 @@ function refreshSuggestions (val) {
   }
   if (input.length < 1) {
     requestSeq++
+    // 刚才看过候选却又把输入清空：按「忽略」记一条，帮下一次排得更准
+    if (lastInput && candidates.value.length) reportFeedback(candidates.value[0].text, 'ignore')
+    lastInput = ''
     candidates.value = []
     activeIndex.value = -1
     suggestLoading.value = false
     return
   }
+  lastInput = input
   candidates.value = suggestLocal(input, props.scene, props.recentPoints)
   activeIndex.value = candidates.value.length ? 0 : -1
   // 只打了一个字时先不打扰服务端：中文单字歧义太大，等第二个字或停顿时再问
@@ -289,6 +310,7 @@ function adopt (c) {
   if (!c || !c.text) return
   skipNext = true
   clearTimeout(debounceTimer)
+  reportFeedback(c.text, 'adopt')
   candidates.value = []
   activeIndex.value = -1
   emit('update:draft', c.text)
@@ -309,6 +331,7 @@ function onInputKeydown (e) {
     e.preventDefault()
     adopt(candidates.value[activeIndex.value])
   } else if (e.key === 'Escape') {
+    if (candidates.value.length) reportFeedback(candidates.value[0].text, 'ignore')
     candidates.value = []
     activeIndex.value = -1
   }

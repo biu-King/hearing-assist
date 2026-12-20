@@ -6,13 +6,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.entity.CommunicationRecord;
 import org.example.entity.Conversation;
+import org.example.entity.SuggestLog;
 import org.example.mapper.CommunicationRecordMapper;
 import org.example.mapper.ConversationMapper;
+import org.example.mapper.SuggestLogMapper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -59,6 +65,7 @@ public class SuggestService {
     private final LLMService llmService;
     private final ConversationMapper conversationMapper;
     private final CommunicationRecordMapper recordMapper;
+    private final SuggestLogMapper suggestLogMapper;
 
     /**
      * 服务端本地句式（L1'）：关键词 → 场景 → 完整句。
@@ -134,7 +141,8 @@ public class SuggestService {
         if (input.isEmpty()) return new Result(new JSONArray(), false);
 
         String sceneKey = scene == null ? "" : scene.trim();
-        String cacheKey = sceneKey + "|" + input;
+        // 缓存键必须带用户：个性化排序是「按人」的，跨用户共用会把别人的偏好算到头上
+        String cacheKey = userId + "|" + sceneKey + "|" + input;
         Entry cached = cache.get(cacheKey);
         if (cached != null && System.currentTimeMillis() - cached.at() < CACHE_TTL_MS) {
             return new Result(cached.candidates(), cached.degraded());
@@ -178,7 +186,10 @@ public class SuggestService {
         add(merged, input + "，可以麻烦您写下来给我看吗？", "local", 0.5);
         add(merged, input + "，麻烦您说慢一点，我听力不太好。", "local", 0.45);
 
-        JSONArray result = limit(merged, 5);
+        // 个性化：按过去反馈的 7 天半衰期权重微调排序。
+        // 幅度刻意压得很小（±0.15），让「用过一次」能提上来，又不至于
+        // 把明显不相关的句子顶掉。
+        JSONArray result = limit(rankByPreference(merged, preferenceWeights(userId)), 5);
         if (result.length() > 0) {
             if (cache.size() > CACHE_MAX) cache.clear();
             cache.put(cacheKey, new Entry(System.currentTimeMillis(), result, degraded));
@@ -186,6 +197,82 @@ public class SuggestService {
         log.debug("表达预测完成, userId={}, scene={}, len={}, candidates={}, degraded={}",
                 userId, sceneKey, input.length(), result.length(), degraded);
         return new Result(result, degraded);
+    }
+
+    /**
+     * 记录一次反馈：采用或忽略。
+     *
+     * 只写日志、不回写候选：排序在下次请求时按权重重新计算，
+     * 这样「改了排序」这件事永远有一个可解释的数据来源。
+     */
+    public void feedback(Long userId, String text, String candidate, String action, String scene) {
+        SuggestLog row = new SuggestLog();
+        row.setUserId(userId);
+        row.setScene(clip(scene, 32));
+        row.setInputText(clip(text, 200));
+        row.setCandidate(clip(candidate, 500));
+        row.setAction("ignore".equals(action) ? "ignore" : "adopt");
+        row.setCreatedAt(LocalDateTime.now());
+        suggestLogMapper.insert(row);
+        // 偏好变了：该用户的缓存立刻失效，否则要等 5 分钟才看得出排序变化
+        String prefix = userId + "|";
+        cache.keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    /**
+     * 计算每条候选的偏好权重（7 天半衰期）。
+     *
+     * adopt 记 +1、ignore 记 -0.6：负面信号略轻，
+     * 因为「没点」很多时候只是没兴趣，并不等于这句话不好。
+     * 只取最近 30 天、最多 500 条，避免长期数据把排序钉死。
+     */
+    private Map<String, Double> preferenceWeights(Long userId) {
+        Map<String, Double> weights = new HashMap<>();
+        if (userId == null) return weights;
+        List<SuggestLog> rows = suggestLogMapper.selectList(
+                new LambdaQueryWrapper<SuggestLog>()
+                        .eq(SuggestLog::getUserId, userId)
+                        .ge(SuggestLog::getCreatedAt, LocalDateTime.now().minusDays(30))
+                        .orderByDesc(SuggestLog::getCreatedAt)
+                        .last("LIMIT 500"));
+        LocalDateTime now = LocalDateTime.now();
+        for (SuggestLog row : rows) {
+            String c = row.getCandidate();
+            if (c == null || c.isBlank()) continue;
+            double days = row.getCreatedAt() == null ? 0
+                    : Math.max(0, Duration.between(row.getCreatedAt(), now).toMinutes() / 1440.0);
+            double decay = Math.pow(0.5, days / 7.0);
+            double delta = "adopt".equals(row.getAction()) ? decay : -0.6 * decay;
+            weights.merge(c, delta, Double::sum);
+        }
+        return weights;
+    }
+
+    /** 按偏好权重微调分数并重排；无反馈时原样返回，保证排序稳定 */
+    private JSONArray rankByPreference(JSONArray src, Map<String, Double> weights) {
+        if (weights.isEmpty() || src.length() < 2) return src;
+        List<JSONObject> list = new ArrayList<>();
+        for (int i = 0; i < src.length(); i++) {
+            JSONObject o = src.getJSONObject(i);
+            Double w = weights.get(o.optString("text"));
+            if (w != null && w != 0) {
+                double delta = Math.max(-0.15, Math.min(0.15, w * 0.05));
+                o.put("score", Math.max(0.05, Math.min(0.99, o.optDouble("score", 0.5) + delta)));
+            }
+            list.add(o);
+        }
+        // TimSort 是稳定排序：同分候选保持原有先后，列表不会无故跳动
+        list.sort(Comparator.comparingDouble((JSONObject o) -> o.optDouble("score", 0)).reversed());
+        JSONArray arr = new JSONArray();
+        for (JSONObject o : list) arr.put(o);
+        return arr;
+    }
+
+    /** 按字符数截断，避免超过库表列宽抛 DataTooLong */
+    private String clip(String s, int max) {
+        if (s == null) return "";
+        String v = s.trim();
+        return v.length() > max ? v.substring(0, max) : v;
     }
 
     /**
