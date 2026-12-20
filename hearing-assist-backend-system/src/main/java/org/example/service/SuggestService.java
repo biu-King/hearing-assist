@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -181,6 +182,11 @@ public class SuggestService {
             add(merged, point + "，麻烦您再确认一下，好吗？", "context", 0.72);
         }
 
+        // L4'：历史采纳复用——用户之前采纳过的句子，在相似输入下优先再出现（越用越准）
+        for (String line : personalAdopted(userId, input)) {
+            add(merged, line, "personal", 0.88);
+        }
+
         // L1'：服务端兜底句式，保证断网或模型不可用时返回的也不是空数组
         addRules(merged, input, sceneKey);
         add(merged, input + "，可以麻烦您写下来给我看吗？", "local", 0.5);
@@ -217,6 +223,39 @@ public class SuggestService {
         // 偏好变了：该用户的缓存立刻失效，否则要等 5 分钟才看得出排序变化
         String prefix = userId + "|";
         cache.keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    /**
+     * 历史采纳复用：取当前用户最近 30 天内采纳过的句子，
+     * 当前输入与该次输入相同，或当前输入出现在该句里时，作为候选再给出来。
+     *
+     * 只复用用户自己采纳过的原句，不拼接、不改写，避免编造内容；
+     * 上限 3 条，防止历史记录把当前场景的候选挤掉。
+     */
+    private List<String> personalAdopted(Long userId, String input) {
+        List<String> out = new ArrayList<>();
+        if (userId == null || input == null || input.isEmpty()) return out;
+        List<SuggestLog> rows = suggestLogMapper.selectList(
+                new LambdaQueryWrapper<SuggestLog>()
+                        .eq(SuggestLog::getUserId, userId)
+                        .eq(SuggestLog::getAction, "adopt")
+                        .ge(SuggestLog::getCreatedAt, LocalDateTime.now().minusDays(30))
+                        .orderByDesc(SuggestLog::getCreatedAt)
+                        .last("LIMIT 200"));
+        HashSet<String> seen = new HashSet<>();
+        for (SuggestLog row : rows) {
+            String candidate = row.getCandidate();
+            if (candidate == null || candidate.isBlank()) continue;
+            String pastInput = row.getInputText();
+            boolean sameInput = pastInput != null && !pastInput.isBlank()
+                    && (input.equals(pastInput) || input.contains(pastInput) || pastInput.contains(input));
+            boolean containsInput = candidate.contains(input);
+            if ((sameInput || containsInput) && seen.add(candidate)) {
+                out.add(candidate);
+                if (out.size() >= 3) break;
+            }
+        }
+        return out;
     }
 
     /**
