@@ -1476,9 +1476,11 @@ function parseSummary (json) {
   background-color: var(--c-surface);
 }
 
-/* 左栏内相邻两块之间的间距：卡片化后不再需要分隔线 */
+/* 左栏面板之间的间距统一交给父级 gap 处理。
+   旧规则在这里又加了 20px，与 gap 22 叠加成 42px——
+   比右栏大近一倍，两栏节奏对不上，也白占首屏高度。 */
 .work__core .panel + .panel {
-  margin-top: 20px;
+  margin-top: 0;
 }
 
 /* ============================================================
