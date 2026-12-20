@@ -19,3 +19,16 @@ CREATE TABLE IF NOT EXISTS `suggest_log` (
   PRIMARY KEY (`id`),
   KEY `idx_suggest_user_created` (`user_id`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='表达预测反馈日志';
+
+-- ------------------------------------------------------------
+-- F3 紧急沟通卡
+-- 回滚：DROP TABLE IF EXISTS `emergency_card`;
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `emergency_card` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL COMMENT '用户ID',
+  `content_json` LONGTEXT COMMENT '卡片内容 JSON',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_emergency_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='紧急沟通卡';

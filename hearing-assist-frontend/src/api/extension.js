@@ -116,6 +116,29 @@ export function sendSuggestFeedback (payload) {
   return http.post('/ext/suggest/feedback', payload, { timeout: 4000 })
 }
 
+// ==================== F3 紧急沟通卡 ====================
+
+/**
+ * 读取服务端的紧急沟通卡。
+ * 前端始终先读 localStorage，这个接口只负责「换设备也能拿到」。
+ *
+ * @returns {Promise<{contentJson:string, updatedAt:string}>}
+ */
+export function fetchEmergencyCard () {
+  return http.get('/ext/emergency-card').then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+/**
+ * 保存紧急沟通卡。
+ * @param {string} contentJson 卡片内容 JSON 字符串
+ */
+export function saveEmergencyCard (contentJson) {
+  return request('post', '/ext/emergency-card', { contentJson })
+}
+
 // ==================== M2 词库 ====================
 
 export function listTerms () {

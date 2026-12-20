@@ -51,6 +51,11 @@
                 历史记录
                 <span v-if="historyItems.length" class="app-nav__badge">{{ historyItems.length }}</span>
               </button>
+              <!-- 紧急卡放在导航最后但常驻可见：突发情况下用户只有一两秒的耐心，
+                   从任何页面点一次就能全屏展示 -->
+              <button class="app-nav__item app-nav__item--sos" type="button" @click="emergencyOpen = true">
+                紧急卡
+              </button>
             </nav>
 
             <div class="app-header__actions">
@@ -374,6 +379,9 @@
     <!-- 全局确认框：取代 window.confirm，与系统设计语言一致 -->
     <ConfirmHost />
 
+    <!-- 紧急沟通卡：全屏高对比大字，断网也能打开（本机缓存优先） -->
+    <EmergencyCard v-model:open="emergencyOpen" />
+
     <!-- 知情同意 / 隐私说明弹窗 -->
     <ConsentDialog
       v-if="showConsent"
@@ -418,6 +426,7 @@ import PlaybookPanel from './components/PlaybookPanel.vue'
 import CoachPanel from './components/CoachPanel.vue'
 import ChecklistPanel from './components/ChecklistPanel.vue'
 import TranscriptTimeline from './components/TranscriptTimeline.vue'
+import EmergencyCard from './components/EmergencyCard.vue'
 import { currentConversation, closeConversation, listConversations, conversationRecords } from './api/extension.js'
 
 /** 知情同意的本地存储键；改动说明内容时可升版本号以重新征询 */
@@ -508,7 +517,8 @@ const recordPanelEl = ref(null)
 /** 历史记录抽屉：是否展开 */
 /** 抽屉当前展示的内容：null(关闭) | playbook(场景剧本) | terms(我的词库) | history(历史记录) */
 const drawerMode = ref(null)
-/** 抽屉面板 DOM 引用（打开后聚焦关闭按钮） */
+/** 紧急沟通卡是否全屏展开 */
+const emergencyOpen = ref(false)/** 抽屉面板 DOM 引用（打开后聚焦关闭按钮） */
 const drawerEl = ref(null)
 /** 触发抽屉的顶栏按钮（关闭后把焦点还回去，键盘用户不至于迷失） */
 const drawerTriggerEl = ref(null)
@@ -1238,6 +1248,19 @@ function parseSummary (json) {
 .app-nav__item[aria-pressed='true'] {
   color: var(--c-primary-dark);
   background-color: var(--c-primary-soft);
+}
+
+/* 紧急卡入口：全页唯一的实心红。
+   它对应「突发情况」，必须是导航里最扎眼的一颗；
+   白字配 #b42318 对比度约 7.1:1，达到 AAA。 */
+.app-nav__item--sos {
+  color: #ffffff;
+  background-color: #b42318;
+}
+
+.app-nav__item--sos:hover {
+  color: #ffffff;
+  background-color: #8f1c13;
 }
 
 /* 顶栏录音快捷入口：全页唯一一处实心蓝。

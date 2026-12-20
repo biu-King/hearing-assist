@@ -6,10 +6,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.entity.Conversation;
 import org.example.entity.CommunicationRecord;
+import org.example.entity.EmergencyCard;
 import org.example.entity.UserTerm;
 import org.example.entity.User;
 import org.example.mapper.CommunicationRecordMapper;
 import org.example.mapper.ConversationMapper;
+import org.example.mapper.EmergencyCardMapper;
 import org.example.mapper.UserTermMapper;
 import org.example.service.ConversationService;
 import org.example.service.ConfirmTokenService;
@@ -62,6 +64,7 @@ public class ExtensionController {
     private final LLMService llmService;
     private final ConfirmTokenService confirmTokenService;
     private final SuggestService suggestService;
+    private final EmergencyCardMapper emergencyCardMapper;
 
     // ==================== M1 会话 ====================
 
@@ -219,6 +222,60 @@ public class ExtensionController {
         // 采用必须有具体候选句；忽略可以只记触发它的输入
         if ("adopt".equals(action) && candidate.isEmpty()) return fail(result, "缺少候选内容");
         suggestService.feedback(uid, str(body.get("text")), candidate, action, str(body.get("scene")));
+        return ok(result, null);
+    }
+
+    // ==================== F3 紧急沟通卡 ====================
+
+    /**
+     * 读取当前用户的紧急沟通卡。
+     *
+     * 返回 contentJson 字符串（空卡片返回 "{}"），前端解析后渲染；
+     * 不在这里拆字段，避免不同用户需要的条目差异被接口写死。
+     */
+    @GetMapping(value = "/emergency-card", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> getEmergencyCard(HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        EmergencyCard card = emergencyCardMapper.selectOne(
+                new LambdaQueryWrapper<EmergencyCard>().eq(EmergencyCard::getUserId, uid));
+        JSONObject data = new JSONObject();
+        data.put("contentJson", card == null || card.getContentJson() == null ? "{}" : card.getContentJson());
+        data.put("updatedAt", card == null || card.getUpdatedAt() == null ? "" : card.getUpdatedAt().toString());
+        return ok(result, data);
+    }
+
+    /**
+     * 保存紧急沟通卡（按用户 upsert）。
+     *
+     * body: {contentJson}
+     * 前端会先写 localStorage 再调这里，所以本接口失败不影响离线可用，
+     * 只是「换设备同步」会晚一点。
+     */
+    @PostMapping(value = "/emergency-card", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> saveEmergencyCard(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String content = str(body.get("contentJson")).trim();
+        if (content.isEmpty()) return fail(result, "卡片内容不能为空");
+        // 上限 8KB：紧急卡是几张短条目，超长内容既存不下也没人看得完
+        if (content.length() > 8000) return fail(result, "卡片内容过长，请精简后再保存");
+        EmergencyCard exists = emergencyCardMapper.selectOne(
+                new LambdaQueryWrapper<EmergencyCard>().eq(EmergencyCard::getUserId, uid));
+        if (exists == null) {
+            EmergencyCard card = new EmergencyCard();
+            card.setUserId(uid);
+            card.setContentJson(content);
+            card.setUpdatedAt(LocalDateTime.now());
+            emergencyCardMapper.insert(card);
+        } else {
+            exists.setContentJson(content);
+            exists.setUpdatedAt(LocalDateTime.now());
+            emergencyCardMapper.updateById(exists);
+        }
+        logService.record(LogService.ACTOR_USER, uid, null, "SAVE_EMERGENCY_CARD", "更新紧急沟通卡");
         return ok(result, null);
     }
 
