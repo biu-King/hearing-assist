@@ -23,7 +23,9 @@ WORKDIR /build/hearing-assist-backend-system
 COPY hearing-assist-backend-system/pom.xml ./
 COPY hearing-assist-backend-system/src ./src
 COPY --from=frontend-build /build/hearing-assist-backend-system/src/main/resources/static ./src/main/resources/static
-RUN mvn -B -DskipTests package
+# 用阿里云镜像替代 Maven Central：CI 出口 IP 被 429 限流时会导致构建随机失败
+COPY maven-settings.xml /root/.m2/settings.xml
+RUN mvn -B -s /root/.m2/settings.xml -DskipTests package
 
 # ============================================================
 # 阶段 3：运行（仅含 JRE 与可执行 jar，单端口 8080 同时提供页面与接口）
