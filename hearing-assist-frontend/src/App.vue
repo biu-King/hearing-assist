@@ -255,7 +255,7 @@
           </div>
 
           <!-- 侧轨：我方输出与沟通产物（桌面端 40%） -->
-          <div ref="sideEl" class="work__side" :class="{ 'work__side--sticky': sideSticky }">
+          <div class="work__side" :class="{ 'work__side--sticky': sideSticky }">
             <div ref="talkPanelEl" v-reveal="{ delay: 60 }" class="panel panel--talk zone zone--talk">
               <TalkBackPanel
                 ref="talkPanel"
@@ -823,38 +823,25 @@ onMounted(() => {
   restoreFocusMode()
   bootstrap()
   window.addEventListener('keydown', onDrawerKeydown)
-  // 右栏吸顶：只在侧轨完整放得进视口时启用，超出视口保持普通滚动，避免下半截被截断
   window.addEventListener('resize', updateSideSticky)
-  if (typeof ResizeObserver !== 'undefined') {
-    sideObserver = new ResizeObserver(updateSideSticky)
-    if (sideEl.value) sideObserver.observe(sideEl.value)
-  }
   nextTick(updateSideSticky)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onDrawerKeydown)
   window.removeEventListener('resize', updateSideSticky)
-  if (sideObserver) sideObserver.disconnect()
 })
 
-/** 右栏容器引用与「是否吸顶」状态 */
-const sideEl = ref(null)
+/** 右栏是否吸顶（桌面双栏启用） */
 const sideSticky = ref(false)
-let sideObserver = null
 
 /**
- * 判断右栏能否吸顶：
- * 侧轨比视口高时吸顶会把下半部分永远挡住（滚不到），所以只在
- * 视口宽度 ≥1024px 且侧轨自然高度不超过视口时打开。
+ * 是否启用右栏吸顶：桌面双栏才启用。
+ * 侧轨自身高度超过视口时由 CSS 的 max-height + overflow-y:auto 消化，
+ * 不会出现「下半截被挡在视口外滚不到」的问题。
  */
 function updateSideSticky () {
-  if (!sideEl.value) {
-    sideSticky.value = false
-    return
-  }
-  const fits = sideEl.value.scrollHeight <= window.innerHeight - 32
-  sideSticky.value = window.innerWidth >= 1024 && fits
+  sideSticky.value = window.innerWidth >= 1024
 }
 
 /** 读取大字模式偏好 */
@@ -1548,13 +1535,20 @@ function parseSummary (json) {
   border-left: 0;
 }
 
-/* 右栏吸顶：仅当侧轨高度能完整放进视口时由 JS 加上该类（见 updateSideSticky）。
-   条件不满足时保持普通滚动，避免下半截内容被挡在视口外。 */
+/* 右栏吸顶：桌面双栏时侧轨固定在视口顶部，左栏长内容滚动时右栏输入区始终可见。
+   侧轨自身比视口高时在内部滚动（max-height + overflow-y:auto），不会截断内容。 */
 @media (min-width: 1024px) {
   .work__side--sticky {
     position: sticky;
     top: 16px;
     align-self: start;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* 右侧留出 4px 给滚动条/投影，避免阴影被裁掉 */
+    margin-right: -4px;
+    padding-right: 4px;
   }
 }
 
