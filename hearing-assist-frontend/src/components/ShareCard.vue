@@ -16,6 +16,10 @@
       <a v-if="dataUrl" class="btn btn--ghost btn--small" :href="dataUrl" :download="fileName">
         保存图片
       </a>
+      <!-- F10 一页纪要导出：把同一份要点文本存为 .txt，方便粘贴到微信或文档里 -->
+      <button v-if="cardText" class="btn btn--ghost btn--small" type="button" @click="downloadText">
+        导出文本
+      </button>
     </div>
 
     <p v-if="hint" class="share__hint">{{ hint }}</p>
@@ -38,6 +42,8 @@ const props = defineProps({
 const loading = ref(false)
 /** 生成后的图片 dataURL，直接给 img 和下载链接复用 */
 const dataUrl = ref('')
+/** 后端返回的要点文本，用于导出 .txt */
+const cardText = ref('')
 /** 一行状态提示：只在需要注意时出现 */
 const hint = ref('')
 
@@ -47,6 +53,18 @@ const fileName = (() => {
   const pad = (n) => String(n).padStart(2, '0')
   return `沟通要点-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.png`
 })()
+
+/** 导出文本：本机生成 Blob，不上传服务器 */
+function downloadText () {
+  if (!cardText.value) return
+  const blob = new Blob([cardText.value], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName.replace(/\.png$/, '.txt')
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 /**
  * 生成分享卡：后端出文本、这里用 canvas 画图。
@@ -65,6 +83,7 @@ async function generate () {
       hint.value = '这次沟通还没有内容可分享，先录一轮再试。'
       return
     }
+    cardText.value = text
     dataUrl.value = drawCard(text)
   } catch (e) {
     hint.value = e.message || '生成失败，请稍后重试'

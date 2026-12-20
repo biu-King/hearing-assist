@@ -291,7 +291,7 @@ export function suggestLocal (text, scene, contextPoints = []) {
     const matchedLen = hits.reduce((sum, k) => sum + k.length, 0)
     const precision = Math.min(0.08, Math.min(0.04, (hits.length - 1) * 0.03) + Math.min(0.04, matchedLen * 0.006))
     intent.phrases.forEach((p, i) => {
-      scored.push({ text: p, source: 'local', score: Math.min(0.98, base + precision - i * 0.03) })
+      scored.push({ text: p, source: 'local', score: Math.min(0.98, base + precision - i * 0.03), _g: intent.key })
     })
   }
 
@@ -303,7 +303,7 @@ export function suggestLocal (text, scene, contextPoints = []) {
     `${head}，麻烦您说慢一点，我听力不太好。`
   ]
   generic.forEach((p, i) => {
-    scored.push({ text: p, source: 'local', score: genericBase - i * 0.02 })
+    scored.push({ text: p, source: 'local', score: genericBase - i * 0.02, _g: '__generic' })
   })
 
   for (const point of contextPoints.slice(-3)) {
@@ -311,16 +311,22 @@ export function suggestLocal (text, scene, contextPoints = []) {
     if (p.length < 2 || p.length > 24) continue
     // 上文确认句排在意图句式之后、通用补全之前：
     // 意图命中的句子信息量最大，上文次之，通用补全只是不掉底。
-    scored.push({ text: `${trimTail(p)}，麻烦您再确认一下，好吗？`, source: 'context', score: 0.58 })
+    scored.push({ text: `${trimTail(p)}，麻烦您再确认一下，好吗？`, source: 'context', score: 0.58, _g: '__context' })
   }
 
+  // 多样性重排：同一意图簇最多取 2 条，保证候选覆盖多个方向（用户要「好几个方向可选」）
   const seen = new Set()
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .filter((c) => {
-      if (seen.has(c.text)) return false
-      seen.add(c.text)
-      return true
-    })
-    .slice(0, 3)
+  const perGroup = new Map()
+  const picked = []
+  for (const c of scored.sort((a, b) => b.score - a.score)) {
+    if (seen.has(c.text)) continue
+    const group = c._g || c.text
+    if ((perGroup.get(group) || 0) >= 2) continue
+    seen.add(c.text)
+    perGroup.set(group, (perGroup.get(group) || 0) + 1)
+    const { _g, ...rest } = c
+    picked.push(rest)
+    if (picked.length >= 3) break
+  }
+  return picked
 }
