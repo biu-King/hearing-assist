@@ -567,7 +567,9 @@ public class ExtensionController {
         if (summary != null && !summary.isBlank()) {
             try {
                 JSONObject s = new JSONObject(summary);
-                if (!s.optBoolean("_empty", false)) {
+                // 降级摘要（_degraded）里只有一句「暂不可用」，直接用它会让分享卡
+                // 变成一张空话卡；宁可不写这一段，交给下面的规则兜底。
+                if (!s.optBoolean("_empty", false) && !s.optBoolean("_degraded", false)) {
                     String process = s.optString("process", "");
                     if (!process.isBlank()) {
                         sb.append("\n■ 沟通经过\n").append(process).append("\n");
@@ -617,6 +619,19 @@ public class ExtensionController {
             }
             if (requests.length() > 0) sb.append("\n■ 对方诉求\n").append(requests);
             if (todos.length() > 0) sb.append("\n■ 需要办的事\n").append(todos);
+            // 连要点都没有（模型全程不可用）时，退到最后一层：直接摘几轮原话。
+            // 分享卡是拿给家人看的，粗糙的原话也比空白有用。
+            if (requests.length() == 0 && todos.length() == 0) {
+                StringBuilder lines = new StringBuilder();
+                int n = 0;
+                for (CommunicationRecord r : records) {
+                    String t = r.getTranscript();
+                    if (t == null || t.isBlank()) continue;
+                    if (n++ >= 4) break;
+                    lines.append("· ").append(t.length() > 40 ? t.substring(0, 40) + "…" : t).append("\n");
+                }
+                if (lines.length() > 0) sb.append("\n■ 沟通记录\n").append(lines);
+            }
         }
 
         sb.append("\n————\n");
