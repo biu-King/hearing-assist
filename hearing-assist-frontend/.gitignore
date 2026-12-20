@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+*.local
+.vite
+
+# 编辑器
+.idea
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.log

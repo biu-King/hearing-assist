@@ -1,0 +1,515 @@
+[
+  {
+    "width": 360,
+    "measure": {
+      "innerW": 360,
+      "scrollW": 350,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "318px",
+      "sideBorderLeft": "0px",
+      "sideBorderTop": "1px",
+      "navRect": {
+        "x": 16,
+        "y": 316,
+        "w": 318,
+        "h": 36,
+        "r": 334
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 45,
+        "y": 1060,
+        "w": 289,
+        "h": 210,
+        "r": 334
+      },
+      "recRect": {
+        "x": 16,
+        "y": 2744,
+        "w": 318,
+        "h": 84,
+        "r": 334
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 20,
+            "y": 2910,
+            "w": 18,
+            "h": 18,
+            "r": 38
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w360.png"
+  },
+  {
+    "width": 390,
+    "measure": {
+      "innerW": 390,
+      "scrollW": 380,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "348px",
+      "sideBorderLeft": "0px",
+      "sideBorderTop": "1px",
+      "navRect": {
+        "x": 16,
+        "y": 295,
+        "w": 348,
+        "h": 36,
+        "r": 364
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 45,
+        "y": 983,
+        "w": 319,
+        "h": 210,
+        "r": 364
+      },
+      "recRect": {
+        "x": 16,
+        "y": 2599,
+        "w": 348,
+        "h": 84,
+        "r": 364
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 20,
+            "y": 2764,
+            "w": 18,
+            "h": 18,
+            "r": 38
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w390.png"
+  },
+  {
+    "width": 430,
+    "measure": {
+      "innerW": 430,
+      "scrollW": 420,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "388px",
+      "sideBorderLeft": "0px",
+      "sideBorderTop": "1px",
+      "navRect": {
+        "x": 16,
+        "y": 247,
+        "w": 388,
+        "h": 36,
+        "r": 404
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 45,
+        "y": 913,
+        "w": 359,
+        "h": 168,
+        "r": 404
+      },
+      "recRect": {
+        "x": 16,
+        "y": 2471,
+        "w": 388,
+        "h": 84,
+        "r": 404
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 20,
+            "y": 2637,
+            "w": 18,
+            "h": 18,
+            "r": 38
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w430.png"
+  },
+  {
+    "width": 768,
+    "measure": {
+      "innerW": 768,
+      "scrollW": 758,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "399.828px 296.172px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 394,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 674
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 49,
+        "y": 671,
+        "w": 371,
+        "h": 168,
+        "r": 420
+      },
+      "recRect": {
+        "x": 20,
+        "y": 2221,
+        "w": 400,
+        "h": 84,
+        "r": 420
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 24,
+            "y": 2387,
+            "w": 18,
+            "h": 18,
+            "r": 42
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w768.png"
+  },
+  {
+    "width": 820,
+    "measure": {
+      "innerW": 820,
+      "scrollW": 810,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "429.688px 318.312px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 394,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 674
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 49,
+        "y": 671,
+        "w": 401,
+        "h": 168,
+        "r": 450
+      },
+      "recRect": {
+        "x": 20,
+        "y": 2175,
+        "w": 430,
+        "h": 84,
+        "r": 450
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 24,
+            "y": 2340,
+            "w": 18,
+            "h": 18,
+            "r": 42
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w820.png"
+  },
+  {
+    "width": 1024,
+    "measure": {
+      "innerW": 1024,
+      "scrollW": 1014,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "535.453px 396.641px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 415,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 695
+      },
+      "navScrollable": false,
+      "heroSize": "28px",
+      "heroRect": {
+        "x": 70,
+        "y": 692,
+        "w": 506,
+        "h": 126,
+        "r": 576
+      },
+      "recRect": {
+        "x": 41,
+        "y": 2191,
+        "w": 535,
+        "h": 84,
+        "r": 576
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 45,
+            "y": 2356,
+            "w": 18,
+            "h": 18,
+            "r": 63
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w1024.png"
+  },
+  {
+    "width": 1280,
+    "measure": {
+      "innerW": 1280,
+      "scrollW": 1270,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "670.75px 496.875px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 425,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 705
+      },
+      "navScrollable": false,
+      "heroSize": "33.28px",
+      "heroRect": {
+        "x": 80,
+        "y": 542,
+        "w": 642,
+        "h": 150,
+        "r": 722
+      },
+      "recRect": {
+        "x": 51,
+        "y": 1978,
+        "w": 671,
+        "h": 84,
+        "r": 722
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 55,
+            "y": 2143,
+            "w": 18,
+            "h": 18,
+            "r": 73
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w1280.png"
+  },
+  {
+    "width": 1440,
+    "measure": {
+      "innerW": 1440,
+      "scrollW": 1430,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "755.312px 559.5px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 432,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 712
+      },
+      "navScrollable": false,
+      "heroSize": "37.44px",
+      "heroRect": {
+        "x": 87,
+        "y": 533,
+        "w": 726,
+        "h": 168,
+        "r": 813
+      },
+      "recRect": {
+        "x": 58,
+        "y": 1978,
+        "w": 755,
+        "h": 84,
+        "r": 813
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 62,
+            "y": 2143,
+            "w": 18,
+            "h": 18,
+            "r": 80
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w1440.png"
+  },
+  {
+    "width": 1920,
+    "measure": {
+      "innerW": 1920,
+      "scrollW": 1910,
+      "overflowX": false,
+      "overflowCount": 0,
+      "overflowSample": [],
+      "workCols": "818.031px 605.969px",
+      "sideBorderLeft": "1px",
+      "sideBorderTop": "0px",
+      "navRect": {
+        "x": 617,
+        "y": 69,
+        "w": 280,
+        "h": 36,
+        "r": 897
+      },
+      "navScrollable": false,
+      "heroSize": "40px",
+      "heroRect": {
+        "x": 272,
+        "y": 527,
+        "w": 789,
+        "h": 180,
+        "r": 1061
+      },
+      "recRect": {
+        "x": 243,
+        "y": 1978,
+        "w": 818,
+        "h": 84,
+        "r": 1061
+      },
+      "tlRows": 0,
+      "outVisible": true,
+      "tinyCount": 1,
+      "tinySample": [
+        {
+          "text": "input",
+          "cls": "",
+          "rect": {
+            "x": 247,
+            "y": 2143,
+            "w": 18,
+            "h": 18,
+            "r": 265
+          }
+        }
+      ],
+      "smallCount": 0,
+      "smallSample": [],
+      "panels": 5
+    },
+    "contrast": "{\"total\":0,\"items\":[]}",
+    "shot": "D:\\hearing-assist-backend\\docs\\responsive\\w1920.png"
+  }
+]

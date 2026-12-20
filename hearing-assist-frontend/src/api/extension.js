@@ -1,0 +1,168 @@
+import axios from 'axios'
+
+/**
+ * 扩展功能接口封装：M1 会话 / M2 词库 / M3 原文二次确认 / M6 后端 TTS。
+ * 与 communication.js 共用同源 baseURL 与错误语义。
+ */
+const http = axios.create({ baseURL: '/api', timeout: 30000 })
+
+async function request (method, url, payload) {
+  let data
+  try {
+    ;({ data } = await http({ method, url, data: payload }))
+  } catch (e) {
+    throw new Error(`${e.response?.data?.msg || e.message || '请求失败'}`)
+  }
+  if (data && data.code === 1) throw new Error(data.msg || '操作失败')
+  return data ? data.data : null
+}
+
+// ==================== M1 会话 ====================
+
+/** 取得或新建当前用户的进行中会话 */
+export function currentConversation (scene) {
+  return http.get('/ext/conversation/current', { params: scene ? { scene } : {} }).then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+/** 查询会话列表 */
+export function listConversations () {
+  return http.get('/ext/conversation/list').then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+/**
+ * 查询某会话的沟通记录。
+ * @param {number} id 会话 ID
+ * @param {number} [afterId] 已有记录的最大 ID；传入时只返回更新的记录
+ */
+export function conversationRecords (id, afterId) {
+  return http.get(`/ext/conversation/${id}/records`, { params: afterId ? { afterId } : {} }).then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+/** 结束会话并生成三段式摘要 */
+export function closeConversation (id) {
+  return request('post', `/ext/conversation/${id}/close`)
+}
+
+/**
+ * 沟通教练建议（差异化核心能力）。
+ *
+ * 与 closeConversation 互补：结束会话回答「刚才聊了什么」，
+ * 教练回答「接下来该问什么、哪些事项还没落实、哪些数字要再核一遍」。
+ * 用户不必为了拿建议而提前结束会话。
+ *
+ * @param {number} conversationId 会话 ID
+ * @param {string} scene 当前场景
+ * @returns {Promise<{conversationId:number, coachJson:string}>}
+ */
+export function fetchCoach (conversationId, scene) {
+  return request('post', '/ext/coach', { conversationId, scene })
+}
+
+// ==================== 使用声明（第三方与模型披露） ====================
+
+/**
+ * 取得「使用声明」需要的第三方与模型信息。
+ *
+ * 不写死文案的原因：使用声明是对用户的承诺——
+ * 说文字发给了哪个模型，就得真的是那个模型。
+ * 后台换了模型配置时，这里跟着变，声明才不会变成一句假话。
+ *
+ * @returns {Promise<{speechProvider:string, llmProviders:string[], models:Array<{provider:string, model:string, primary:boolean}>}>}
+ */
+export function fetchDisclosure () {
+  return http.get('/ext/disclosure').then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+// ==================== M2 词库 ====================
+
+export function listTerms () {
+  return http.get('/ext/terms').then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+export function addTerm (payload) {
+  return request('post', '/ext/terms', payload)
+}
+
+export function deleteTerm (id) {
+  return request('delete', `/ext/terms/${id}`)
+}
+
+// ==================== M3 原文二次确认 ====================
+
+/**
+ * 二次确认后查看原文。
+ *
+ * 为什么多一次请求：读原文不再靠一个前端写死的 confirm=true，
+ * 而是由服务端签发一次性令牌（绑定用户与记录、两分钟有效、用过即废）。
+ * 单独申请令牌这一动作，服务端才有据可查「谁在什么时候申请看过原文」。
+ *
+ * @param {number} recordId 记录 ID
+ * @returns {Promise<string>} 原始文本
+ */
+export async function revealRaw (recordId) {
+  const issued = await http.post(`/ext/record/${recordId}/confirm-token`, {}).then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+  if (!issued || !issued.token) throw new Error('确认已失效，请重新点击查看原文')
+  const r = await http.get(`/ext/record/${recordId}/raw`, { params: { token: issued.token } })
+  if (r.data.code !== 0) throw new Error(r.data.msg)
+  return r.data.data
+}
+
+// ==================== 大模型可用性自检 ====================
+
+/**
+ * 查询大模型服务可用性。
+ * 用于在界面上明确区分「智能摘要已就绪」与「已降级为规则抽取」，
+ * 避免用户面对空白摘要却不知道原因。
+ * @param {boolean} force 是否强制重新探测（绕过 5 分钟缓存）
+ * @returns {Promise<{available:boolean, model:string, provider:string, reason:string, errorCode:?string}>}
+ */
+export function fetchLLMHealth (force = false) {
+  return http.get('/ext/llm/health', { params: force ? { force: true } : {} }).then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
+// ==================== M6 后端 TTS ====================
+
+/**
+ * 调用后端 TTS 合成语音，返回音频 Blob 供 <audio> 播放。
+ * @param {string} text 要朗读的文字
+ * @param {{voice?:string, speed?:string}} opts 音色与语速
+ * @returns {Promise<{blob:Blob, url:string, fromCache:boolean}>}
+ */
+export async function synthesizeSpeech (text, opts = {}) {
+  const { data } = await http.post('/ext/tts', {
+    text,
+    voice: opts.voice || 'female',
+    speed: opts.speed || 'normal'
+  }, { responseType: 'blob', timeout: 30000 })
+  // 防御：后端可能返回 200 但 0 字节的音频，此时应抛错让 speakSmart 回退原生朗读
+  if (!data || data.size === 0) {
+    throw new Error('语音合成服务返回空音频')
+  }
+  const blob = new Blob([data], { type: 'audio/mpeg' })
+  return {
+    blob,
+    url: URL.createObjectURL(blob),
+    fromCache: false
+  }
+}

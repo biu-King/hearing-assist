@@ -1,0 +1,174 @@
+[
+  {
+    "file": "scenario1_medical.wav",
+    "okFormat": true,
+    "wav": {
+      "riff": "RIFF",
+      "wave": "WAVE",
+      "audioFormat": 1,
+      "numChannels": 1,
+      "sampleRate": 16000,
+      "byteRate": 32000,
+      "blockAlign": 2,
+      "bitsPerSample": 16,
+      "dataSize": 372060,
+      "durationSec": 11.63,
+      "okFormat": true
+    },
+    "httpStatus": 200,
+    "netError": null,
+    "elapsedMs": 2227,
+    "response": {
+      "msg": "success",
+      "code": 0,
+      "data": {
+        "recordId": 3,
+        "transcript": "你这个头晕，要先去二楼抽个血，下午三点到我这儿拿结果期间别吃油腻的，多喝水休息。",
+        "summaryJson": "{\"summary\":\"你这个头晕，要先去二楼抽个血，下午三点到我这儿拿结果期间别吃油腻的，多喝水休息。\",\"_mock\":true,\"key_request\":\"前往医院复诊\",\"reply_suggestions\":[\"好的，我陪您一起去\",\"需要我帮您预约出租车吗？\"],\"time\":\"今天下午三点\",\"place\":\"医院\",\"todos\":[\"下午三点去医院复诊\"]}"
+      }
+    },
+    "summary": {
+      "summary": "你这个头晕，要先去二楼抽个血，下午三点到我这儿拿结果期间别吃油腻的，多喝水休息。",
+      "_mock": true,
+      "key_request": "前往医院复诊",
+      "reply_suggestions": [
+        "好的，我陪您一起去",
+        "需要我帮您预约出租车吗？"
+      ],
+      "time": "今天下午三点",
+      "place": "医院",
+      "todos": [
+        "下午三点去医院复诊"
+      ]
+    }
+  },
+  {
+    "file": "scenario2_shopping.wav",
+    "okFormat": true,
+    "wav": {
+      "riff": "RIFF",
+      "wave": "WAVE",
+      "audioFormat": 1,
+      "numChannels": 1,
+      "sampleRate": 16000,
+      "byteRate": 32000,
+      "blockAlign": 2,
+      "bitsPerSample": 16,
+      "dataSize": 393164,
+      "durationSec": 12.29,
+      "okFormat": true
+    },
+    "httpStatus": 200,
+    "netError": null,
+    "elapsedMs": 1280,
+    "response": {
+      "msg": "success",
+      "code": 0,
+      "data": {
+        "recordId": 4,
+        "transcript": "这件外套现在打七折，168块，您要是办张会员卡，还能再减20尺码只有这个中号了。",
+        "summaryJson": "{\"summary\":\"这件外套现在打七折，168块，您要是办张会员卡，还能再减20尺码只有这个中号了。\",\"_mock\":true,\"key_request\":\"前往医院复诊\",\"reply_suggestions\":[\"好的，我陪您一起去\",\"需要我帮您预约出租车吗？\"],\"time\":\"今天下午三点\",\"place\":\"医院\",\"todos\":[\"下午三点去医院复诊\"]}"
+      }
+    },
+    "summary": {
+      "summary": "这件外套现在打七折，168块，您要是办张会员卡，还能再减20尺码只有这个中号了。",
+      "_mock": true,
+      "key_request": "前往医院复诊",
+      "reply_suggestions": [
+        "好的，我陪您一起去",
+        "需要我帮您预约出租车吗？"
+      ],
+      "time": "今天下午三点",
+      "place": "医院",
+      "todos": [
+        "下午三点去医院复诊"
+      ]
+    }
+  },
+  {
+    "file": "scenario3_traffic.wav",
+    "okFormat": true,
+    "wav": {
+      "riff": "RIFF",
+      "wave": "WAVE",
+      "audioFormat": 1,
+      "numChannels": 1,
+      "sampleRate": 16000,
+      "byteRate": 32000,
+      "blockAlign": 2,
+      "bitsPerSample": 16,
+      "dataSize": 398606,
+      "durationSec": 12.46,
+      "okFormat": true
+    },
+    "httpStatus": 200,
+    "netError": null,
+    "elapsedMs": 1356,
+    "response": {
+      "msg": "success",
+      "code": 0,
+      "data": {
+        "recordId": 5,
+        "transcript": "你坐三号线到人民广场站下车，从b出口出来往右走，200米，看到一个邮局就到了，大概15分钟。",
+        "summaryJson": "{\"summary\":\"你坐三号线到人民广场站下车，从b出口出来往右走，200米，看到一个邮局就到了，大概15分钟。\",\"_mock\":true,\"key_request\":\"前往医院复诊\",\"reply_suggestions\":[\"好的，我陪您一起去\",\"需要我帮您预约出租车吗？\"],\"time\":\"今天下午三点\",\"place\":\"医院\",\"todos\":[\"下午三点去医院复诊\"]}"
+      }
+    },
+    "summary": {
+      "summary": "你坐三号线到人民广场站下车，从b出口出来往右走，200米，看到一个邮局就到了，大概15分钟。",
+      "_mock": true,
+      "key_request": "前往医院复诊",
+      "reply_suggestions": [
+        "好的，我陪您一起去",
+        "需要我帮您预约出租车吗？"
+      ],
+      "time": "今天下午三点",
+      "place": "医院",
+      "todos": [
+        "下午三点去医院复诊"
+      ]
+    }
+  },
+  {
+    "file": "scenario4_government.wav",
+    "okFormat": true,
+    "wav": {
+      "riff": "RIFF",
+      "wave": "WAVE",
+      "audioFormat": 1,
+      "numChannels": 1,
+      "sampleRate": 16000,
+      "byteRate": 32000,
+      "blockAlign": 2,
+      "bitsPerSample": 16,
+      "dataSize": 491976,
+      "durationSec": 15.37,
+      "okFormat": true
+    },
+    "httpStatus": 200,
+    "netError": null,
+    "elapsedMs": 1280,
+    "response": {
+      "msg": "success",
+      "code": 0,
+      "data": {
+        "recordId": 6,
+        "transcript": "您这个业务要本人带身份证办理，今天下午四点前都可以超过四点就得明天早上九点再来，要不要我先给您取个号？",
+        "summaryJson": "{\"summary\":\"您这个业务要本人带身份证办理，今天下午四点前都可以超过四点就得明天早上九点再来，要不要我先给您取个号...\",\"_mock\":true,\"key_request\":\"前往医院复诊\",\"reply_suggestions\":[\"好的，我陪您一起去\",\"需要我帮您预约出租车吗？\"],\"time\":\"今天下午三点\",\"place\":\"医院\",\"todos\":[\"下午三点去医院复诊\"]}"
+      }
+    },
+    "summary": {
+      "summary": "您这个业务要本人带身份证办理，今天下午四点前都可以超过四点就得明天早上九点再来，要不要我先给您取个号...",
+      "_mock": true,
+      "key_request": "前往医院复诊",
+      "reply_suggestions": [
+        "好的，我陪您一起去",
+        "需要我帮您预约出租车吗？"
+      ],
+      "time": "今天下午三点",
+      "place": "医院",
+      "todos": [
+        "下午三点去医院复诊"
+      ]
+    }
+  }
+]

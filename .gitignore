@@ -1,0 +1,35 @@
+# ================= Docker / 环境变量（含真实密钥，切勿提交） =================
+.env
+.env.*
+!.env.example
+
+# ================= 真实配置（含百度语音、千帆密钥，禁止入库） =================
+hearing-assist-backend-system/src/main/resources/application.yml
+hearing-assist-backend-system/src/main/resources/application-*.yml
+hearing-assist-backend-system/src/main/resources/application-*.properties
+
+# ================= 构建产物 / 依赖 =================
+hearing-assist-backend-system/target/
+hearing-assist-backend-system/src/main/resources/static/
+hearing-assist-frontend/node_modules/
+hearing-assist-frontend/dist/
+hearing-assist-frontend/.vite/
+.idea/
+
+# ================= 过程材料与音频（体积大，不入库） =================
+docs/*.docx
+docs/*.pptx
+docs/*.pdf
+tools/audio/
+tools/fixtures/
+
+# ================= 临时 / 系统文件 =================
+Thumbs.db
+.DS_Store
+*.log
+
+# ================= 过程产物（不入库，避免仓库膨胀） =================
+output/
+scripts/
+.workbuddy/
+.trae/

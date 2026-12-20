@@ -1,0 +1,30 @@
+# ================= 敏感配置（切勿提交真实密钥） =================
+# 内含百度语音 / 百度千帆（文心一言）的真实密钥，必须忽略
+src/main/resources/application.yml
+src/main/resources/application-*.yml
+src/main/resources/application-*.properties
+
+# ================= 构建产物 =================
+target/
+*.class
+*.jar
+*.war
+
+# 前端一体化打包产物（由 vite build 输出到此，不入库）
+src/main/resources/static/
+
+# ================= IDE =================
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+.vscode/
+
+# ================= 系统 / 临时文件 =================
+Thumbs.db
+.DS_Store
+*.log
+
+# ================= 本地测试音频 =================
+/test.wav

@@ -1,0 +1,61 @@
+# ============================================================
+# 听障人士辅助沟通工具 - 一键部署编排
+# 用法：
+#   1. 复制 .env.example 为 .env 并填入真实密钥
+#   2. docker compose up --build
+#   3. 浏览器访问 http://localhost:8080
+# ============================================================
+
+services:
+  # ---------- MySQL 数据库 ----------
+  mysql:
+    image: mysql:8.0
+    container_name: hearing-assist-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: hearing_assist
+    ports:
+      - "3306:3306"
+    volumes:
+      # 数据卷持久化：容器重建后历史记录仍在
+      - mysql-data:/var/lib/mysql
+      # 首次启动自动执行建库建表脚本
+      - ./hearing-assist-backend-system/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # ---------- 应用（前端 + 后端一体，单端口 8080） ----------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hearing-assist-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      # 数据源：容器内通过服务名 mysql 访问；其他配置由 Spring relaxed-binding 注入
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/hearing_assist?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      # 上传体积限制（与本地 application.yml 保持一致）
+      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 10MB
+      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 10MB
+      # 第三方服务密钥
+      BAIDU_SPEECH_APP_ID: ${BAIDU_SPEECH_APP_ID}
+      BAIDU_SPEECH_API_KEY: ${BAIDU_SPEECH_API_KEY}
+      BAIDU_SPEECH_SECRET_KEY: ${BAIDU_SPEECH_SECRET_KEY}
+      # 百度千帆文心一言（大模型摘要）
+      BAIDU_LLM_API_KEY: ${BAIDU_LLM_API_KEY}
+      BAIDU_LLM_MODEL: ${BAIDU_LLM_MODEL:-ernie-speed-128k}
+
+volumes:
+  mysql-data:

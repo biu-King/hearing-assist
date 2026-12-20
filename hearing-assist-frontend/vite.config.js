@@ -1,0 +1,28 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+
+// 开发服务器把 /api 代理到后端 8080，避免跨域（CORS）问题
+export default defineConfig({
+  plugins: [vue()],
+  css: {
+    // 使用 Dart Sass 现代编译 API，避免 legacy-js-api 弃用告警
+    preprocessorOptions: {
+      scss: { api: 'modern-compiler' }
+    }
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
+      }
+    }
+  },
+  build: {
+    // 一体化打包：前端产物直接输出到后端的静态资源目录，
+    // 由 Spring Boot 单端口 8080 托管，无需再单独启动前端服务。
+    outDir: '../hearing-assist-backend-system/src/main/resources/static',
+    emptyOutDir: true
+  }
+})

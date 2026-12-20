@@ -1,0 +1,21 @@
+# ============ 版本控制 / IDE / 文档（无需进镜像） ============
+.git
+.gitignore
+.idea
+.trae
+docs
+tools
+
+# ============ 真实密钥：绝不打入镜像（改由 docker-compose 环境变量注入） ============
+hearing-assist-backend-system/src/main/resources/application.yml
+hearing-assist-backend-system/src/main/resources/application-*.yml
+hearing-assist-backend-system/src/main/resources/application-*.properties
+.env
+.env.*
+
+# ============ 构建产物（容器内重新构建） ============
+hearing-assist-backend-system/target
+hearing-assist-backend-system/src/main/resources/static
+hearing-assist-frontend/node_modules
+hearing-assist-frontend/dist
+hearing-assist-frontend/.vite

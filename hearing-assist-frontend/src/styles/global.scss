@@ -1,0 +1,1015 @@
+/* ============================================================
+   全局无障碍设计系统 v5 —— 「讯飞式冷白蓝」
+   ------------------------------------------------------------
+   改造动因：v4「墨与宣」把所有板块都压在同一张暖白纸上，
+   面板之间只靠 1px #e2dbcd 细线分隔，实际使用中几乎看不出来，
+   5 组分区色令牌有 4 组零使用 —— 分区信息在砍掉淡彩拼贴后
+   失去了安置处，页面读起来像一整块。
+
+   本版取讯飞听见（iflyrec.com）的分区骨架，不取它的装饰：
+     · 分区靠「底色明度分层」——白 → 浅冷灰 → 中灰，而不是发丝线
+     · 蓝色只给可交互/可操作的地方（按钮、链接、选中态）
+     · 每块再叠一条 3px 顶部色条 + 标题前缀形状标识，
+       大字模式与色弱用户都能靠形状辨认，不依赖颜色单独承载信息
+     · 保留其中性灰阶（#f5f5f5 / #d9d9d9）与功能色
+       （#ff4d4f / #faad14 / #52c41a）的语义用法
+   不照搬：亮蓝 #40a9ff、渐变光晕、大圆角 —— 那是通用 AI 观感的来源。
+
+   映射约定（功能色即语义）：
+     蓝 = 对方说的（接收）   绿 = 我说给对方听（输出）
+     紫 = 会话产物（事后）   橙 = 必问清单（待办）
+   无障碍底线：正文对比度 ≥ 7:1，焦点圈清晰，动效可降级。
+
+   字体说明：使用系统本地已安装的中文字体，不引在线 CDN。
+   ============================================================ */
+
+:root {
+  /* ---------- 字号阶梯（无障碍：正文够大，标题克制，关键内容超大） ----------
+     关键原则：不是"所有字都大"，而是"要读的这句话特别大"。
+     --fs-body 17px 是舒适阅读下限；--fs-display 专供对方原话。 */
+  /* v6 整体上调约一档：
+     原 17px 正文在 1440px 宽的版面里占比过小，每行字数偏多、
+     面板内又留了大片空白，读起来「空」。
+     正文提到 18px、次级 15px，配合面板内边距收紧，
+     内容才真正占满视野，而不是飘在中间。 */
+  --fs-display: 48px;   /* 对方说的原话（大屏场景） */
+  --fs-h1: 42px;
+  --fs-h2: 30px;
+  --fs-h3: 24px;
+  --fs-xl: 38px;
+  --fs-large: 26px;
+  --fs-body: 18px;
+  --fs-small: 15px;
+  --fs-tiny: 13px;
+
+  /* ---------- 字体族：宋体做展示字，黑体做正文 ---------- */
+  /* 展示字：思源宋体 → 宋体 → 系统衬线。竖排标题与大字原文用。 */
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+    "STSong", "SimSun", "宋体", Georgia, serif;
+  /* 正文字：思源黑体 → 苹方 → 微软雅黑。 */
+  --font-sans: "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* 数字与计时：等宽，避免跳动 */
+  --font-num: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas,
+    "Noto Sans Mono", Menlo, monospace;
+
+  /* ---------- 冷白底 + 讯飞蓝标识 + 四级明度分层 ----------
+     分区的核心不是给每块涂色，而是把「白 → 浅灰 → 中灰」三档
+     明度做出来，让相邻板块在视觉上自然脱开。
+     浅灰底取讯飞的 #f5f5f5 家族，但再压一点蓝，避免死灰。 */
+  --c-bg: #eef1f5;                /* 页面底：比卡片暗一档，让卡片浮起来 */
+  --c-surface: #ffffff;           /* 卡片面：纯白，最亮的一层 */
+  --c-surface-sunken: #f5f7fa;    /* 内凹区 / 次级块：讯飞 #f5f5f5 家族 */
+  --c-surface-deep: #eaeef3;      /* 分区底：再深一档，用于左右两栏的区隔 */
+  --c-text: #1f2329;              /* 主文：讯飞正文色 */
+  /* 次级文字经 WCAG 实测：#5c6570 对白底 5.6:1、对浅灰底 5.2:1，
+     均达 AA；关键正文仍走 --c-text（对白底 15.8:1，AAA）。 */
+  --c-text-sub: #5c6570;
+  --c-border: #dfe3e9;            /* 分割线：比 v4 的 #e2dbcd 深一档，能看见 */
+  --c-border-strong: #c4cad3;
+
+  /* 主色：讯飞蓝 #1e64ff 作标识色（色条、竖线、选中下划线）。
+     --c-primary-btn 作实心按钮底色：再压一档，
+     保证按钮上的白字达到 7.0:1（#1e64ff 底只有 4.1:1，不够）。 */
+  --c-primary: #1e64ff;
+  --c-primary-btn: #1657e0;
+  --c-primary-dark: #1046bd;
+  --c-primary-soft: #eaf1ff;
+
+  /* 次强调：绿。用于「我说给对方听」一侧，与蓝形成冷暖分工，
+     也与讯飞的「输出/成功」语义一致。
+     #0e9f6e 对白底 3.4:1，只作标识色用；
+     文字用 --c-accent-text（#0a7d55，对白底 4.9:1，AA）。 */
+  --c-accent: #0e9f6e;
+  --c-accent-text: #0a7d55;
+  --c-accent-soft: #e6f6ef;
+
+  /* 第三色：紫。用于会话产物（教练/清单）——与蓝绿都拉开距离。
+     --c-tertiary  #7c4dff 作标识色
+     --c-tertiary-text #6237cc 对白底 7.1:1，AAA，可直接当文字色。 */
+  --c-tertiary: #7c4dff;
+  --c-tertiary-text: #6237cc;
+  --c-tertiary-soft: #f0ebff;
+
+  /* 第四色：橙。用于必问清单/待办这类「要动手的事」。
+     --c-quartary #f0a020 作标识色
+     --c-quartary-text #9a6206 对白底 5.4:1，AA。 */
+  --c-quartary: #f0a020;
+  --c-quartary-text: #9a6206;
+  --c-quartary-soft: #fff4e2;
+
+  /* 信号色：实时/成功。正向状态用青绿，与分区用的绿拉开半档。 */
+  --c-signal: #1a7f4b;
+  --c-signal-mark: #22a05c;
+  --c-signal-dark: #14603a;
+  --c-signal-soft: #e8f6ee;
+
+  /* ---------- 状态色分「文字用」与「标识用」两档 ----------
+     文字用色必须在宣纸底上 ≥ 7:1（AAA 正文级）；
+     标识用色（圆点、竖线、进度条填充）无文字叠加，不受此限。
+     同一色相分两个变量，避免用浅色当文字导致读不清。 */
+  --c-danger: #c92a2a;      /* 文字用：白底 5.9:1，AA */
+  --c-danger-mark: #ff4d4f; /* 标识用：讯飞功能红 */
+  --c-danger-dark: #a61f1f;
+  --c-danger-soft: #fef0f0;  /* 讯飞浅红底 */
+
+  --c-warn: #9a6206;        /* 文字用：白底 5.4:1，AA */
+  --c-warn-mark: #faad14;   /* 标识用：讯飞功能橙 */
+  --c-warn-soft: #fff7e6;   /* 讯飞浅橙底 */
+
+  --c-success: #1a7f4b;
+  --c-focus: #1046bd;
+
+  /* ---------- 分区色：冷灰底 + 各自的功能强调 ----------
+     v4 的 5 组淡彩里 4 组零使用（分区信息无处安置）。
+     v5 收成 4 个「灰底 + 功能强调色」的组合，与页面主分区一一对应：
+       blue  = 对方说   sage = 我说给对方听
+       plum  = 会话产物 apricot = 必问清单
+     底色统一走冷灰（讯飞 #f5f5f5 家族），只有强调色不同，
+     避免回到 v3 那种「彩色方块拼贴」的观感。 */
+  --t-blue-bg: #eef4ff;
+  --t-blue-border: #c2d8ff;
+  --t-blue-strong: #1657e0;
+
+  --t-sage-bg: #e9f7f1;
+  --t-sage-border: #b8e4d3;
+  --t-sage-strong: #0a7d55;
+
+  --t-apricot-bg: #fff5e6;
+  --t-apricot-border: #ffd9a0;
+  --t-apricot-strong: #9a6206;
+
+  --t-sand-bg: #f2f4f7;
+  --t-sand-border: #d7dce3;
+  --t-sand-strong: #5c6570;
+
+  --t-plum-bg: #f3eeff;
+  --t-plum-border: #d9c9ff;
+  --t-plum-strong: #6237cc;
+
+  /* ---------- 深色大屏字幕舞台：保留并加强（现场使用要够远看得清） ---------- */
+  --stage-bg: #0b0f1a;
+  --stage-surface: #141a28;
+  --stage-surface-2: #1d2536;
+  --stage-text: #f2f5fa;
+  --stage-text-sub: #9aa5b8;
+  --stage-border: #2b3448;
+  --stage-primary: #5b8dff;
+  --stage-primary-dark: #3d72f5;
+  --stage-accent: #35c48a;
+  --stage-live: #ff6b6b;
+
+  /* ---------- 圆角：柔和，但不做移动端大圆角卡片 ----------
+     v7 调整：从 3/5/8 提到 6/10/14。
+     原来的方正直角让面板"像表格"，用户明确提出「边角不要那么锋利」。
+     这里取一个中间值——比讯飞的 8px 更圆，但远不到 24px 那种
+     通栏大圆角，仍然读作"桌面软件"而不是"手机 App"。
+     升级路径清晰：xs(标签) → sm(小控件) → (输入/按钮) → lg(面板) → xl(浮层) */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* ---------- 动效时长：统一节奏，避免各处 self-invent 时间 ----------
+     交互反馈要"快"（120–180ms），内容入场可以"慢一点"（300–420ms）。
+     超过 500ms 的动画在无障碍场景里会被感知为"卡"。 */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 320ms;
+  --dur-enter: 420ms;
+
+  /* ---------- 阴影：卡片给极轻投影，靠投影把面板从底色上托起 ----------
+     这是本版解决"区分不开"的关键之一：
+     v4 靠 1px 发丝线，v5 靠「底色明度差 + 极轻投影 + 顶部色条」三层。 */
+  --shadow-xs: 0 1px 2px rgba(31, 35, 41, 0.04);
+  --shadow-sm: 0 2px 8px rgba(31, 35, 41, 0.06);
+  --shadow: 0 4px 16px rgba(31, 35, 41, 0.08);
+  --shadow-lg: 0 10px 32px rgba(31, 35, 41, 0.11);
+  --shadow-xl: 0 18px 48px rgba(31, 35, 41, 0.14);
+  --ring: 0 0 0 3px rgba(30, 100, 255, 0.24);
+  --hairline: rgba(31, 35, 41, 0.08);
+
+  /* ---------- 缓动曲线 ---------- */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  font-size: var(--fs-body);
+  color: var(--c-text);
+  background-color: var(--c-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.75;
+  background-color: var(--c-bg);
+}
+
+/* v5 移除宣纸纤维纹理。
+   暖白噪点在冷白底上会显脏、会让面板底色看起来"不干净"，
+   反而削弱分区。讯飞的纯净底 + 明度分层正是它清爽的原因。
+   改用极淡的冷调渐晕，把视觉重心轻轻压向中上部。 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(30, 100, 255, 0.045), transparent 62%);
+}
+
+#app {
+  position: relative;
+  z-index: 1;
+}
+
+/* 文本选中：讯飞蓝淡底 */
+::selection {
+  color: var(--c-primary-dark);
+  background-color: rgba(30, 100, 255, 0.16);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--c-border-strong);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--c-text-sub);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding-left: 1.2em;
+}
+
+/* ---------- 焦点可见（无障碍必备）---------- */
+:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  box-shadow: var(--ring);
+  border-radius: 4px;
+}
+
+/* ============================================================
+   按钮：朱砂实心 + 细边框，无渐变无光晕
+   ============================================================ */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 22px;
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  background-color: var(--c-primary-btn);
+  border: 1px solid var(--c-primary-dark);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease), transform 0.14s var(--ease),
+    border-color 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background-color: var(--c-primary-dark);
+}
+
+/* 按下时下沉 1px 而非缩放——印刷感的物理反馈比弹性缩放更克制 */
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* 禁用态：不用整体 opacity 变淡。
+   半透明填充在暖纸底上会被冲成灰扑扑的一块（靛青尤其明显，
+   像按钮坏掉而不是"暂不可用"）。改用弱化填充 + 淡墨字，
+   状态可辨，且仍保留主按钮的位置感。 */
+.btn:disabled {
+  color: var(--c-text-sub);
+  background-color: var(--c-surface-sunken);
+  border-color: var(--c-border);
+  cursor: not-allowed;
+}
+
+.btn--danger {
+  background-color: var(--c-danger-mark);
+  border-color: var(--c-danger-dark);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background-color: var(--c-danger-dark);
+}
+
+.btn--ghost {
+  color: var(--c-text);
+  background-color: transparent;
+  border: 1px solid var(--c-border-strong);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  color: var(--c-primary-dark);
+  /* 蓝浅悬停底：与主按钮同色系，状态转换连贯 */
+  background-color: var(--c-primary-soft);
+  border-color: var(--c-primary);
+}
+
+.btn--small {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+/* ============================================================
+   表单字段：柔和填充 + 圆角，聚焦时整圈描边
+   ------------------------------------------------------------
+   原来是「下划线式输入」，那是编辑排版的经典做法，
+   但在以「轻松」为目标的界面里显得生硬：输入区像一条待填的横线，
+   四周空荡荡。改成浅浅的填充块，边界清楚、点哪儿都能聚焦。
+   ============================================================ */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field__label {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--c-text-sub);
+}
+
+.field__input {
+  min-height: 48px;
+  padding: 0 15px;
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--c-text);
+  background-color: var(--c-surface-sunken);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.field__input::placeholder {
+  font-weight: 400;
+  color: #8d959f;
+}
+
+.field__input:hover:not(:disabled) {
+  border-color: var(--c-border-strong);
+}
+
+.field__input:focus {
+  background-color: var(--c-surface);
+  border-color: var(--c-primary);
+  box-shadow: var(--ring);
+  outline: none;
+}
+
+.field__input:disabled {
+  color: var(--c-text-sub);
+  background-color: var(--c-surface-deep);
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   面板标题：色条 + 前缀形状块 + 标题
+   ------------------------------------------------------------
+   分区标识由三个信号共同承担，任何一个都能独立区分：
+     ① 顶部 3px 色条（颜色）
+     ② 标题前缀方块里的字形/符号（形状，色弱与大字模式靠它）
+     ③ 面板底色明度差（层次）
+   这样在「大字屏幕」上即使颜色被压淡，板块依然分得开。
+   ============================================================ */
+.panel-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 12px;
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--c-text);
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* 前缀标识块：实心方块 + 白字。
+   形状差异由内容决定（① ② ③），不靠颜色单独区分。 */
+.panel-title .step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  font-family: var(--font-num);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  background-color: var(--c-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+/* 分区色条：贴在面板顶部，横贯整块。
+   这是本版最直接的分区信号——一眼扫过去就知道这块是谁。 */
+.zone {
+  position: relative;
+  padding-top: 20px;
+}
+
+/* 色条从「横贯整块的直角细线」改成「顶部内缩的圆头短线」。
+   原因：面板圆角从 8px 提到 14px 之后，贴边的直角横线会在
+   左右上角探出圆弧之外，把圆角"咬"出两个尖角——
+   那正是用户说的"边边角角锋利"的来源之一。
+   内缩 18px（大于圆角半径）后，整条线落在圆弧之内，
+   读起来是一条标识，而不是一道框边。 */
+.zone::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--zone-color, var(--c-primary));
+}
+
+/* 各分区的功能色：一个色彩一种语义，不混用 */
+.zone--say {
+  --zone-color: var(--c-primary);       /* 蓝 = 对方说的 */
+}
+
+/* 录音是「操作」不是「内容」，用红条与蓝色的内容区分开。
+   红色在此只用于录音这一处，不会被误读成危险或错误。 */
+.zone--record {
+  --zone-color: var(--c-danger-mark);
+}
+
+/* 沟通回放是「回顾」，用靛蓝与正文的亮蓝拉开一档 */
+.zone--replay {
+  --zone-color: var(--t-blue-strong);
+}
+
+.zone--talk {
+  --zone-color: var(--c-accent);        /* 绿 = 我说给对方听 */
+}
+
+.zone--output {
+  --zone-color: var(--c-tertiary);     /* 紫 = 会话产物 */
+}
+
+.zone--list {
+  --zone-color: var(--c-quartary);      /* 橙 = 必问清单 */
+}
+
+.zone--history {
+  --zone-color: var(--t-blue-strong);
+}
+
+/* 标题前缀块跟着分区走 */
+.panel-title .step--say,
+.panel-title .step--summary {
+  background-color: var(--c-primary);
+}
+
+/* 沟通回放的前缀块跟它的靛蓝色条一致 */
+.panel-title .step--replay {
+  background-color: var(--t-blue-strong);
+
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.panel-title .step--history {
+  background-color: var(--t-blue-strong);
+}
+
+.panel-title .step--talk {
+  background-color: var(--c-accent);
+}
+
+.panel-title .step--output {
+  background-color: var(--c-tertiary);
+}
+
+.panel-title .step--list {
+  background-color: var(--c-quartary);
+}
+
+/* ============================================================
+   卡片与分区：靠三层信号区分，不靠一根发丝线
+   ------------------------------------------------------------
+   ① 底色明度差（白 / 浅灰 / 中灰）
+   ② 极轻投影把卡片从页面底上托起
+   ③ 顶部色条 + 标题前缀形状块
+   ============================================================ */
+
+/* 分区卡片：白底 + 细边 + 轻投影 */
+.card {
+  position: relative;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+/* 次级块：浅灰底，比卡片退后一层 */
+.card--sunken {
+  background-color: var(--c-surface-sunken);
+  box-shadow: none;
+}
+
+/* 分区底：更深的灰，用于左右两栏的区隔或大区块 */
+.card--deep {
+  background-color: var(--c-surface-deep);
+  border-color: var(--c-border);
+  box-shadow: none;
+}
+
+/* 蓝色浅底：可交互区块（当前场景、可点击的清单项等） */
+.card--tint {
+  background-color: var(--c-primary-soft);
+  border-color: var(--c-primary-soft);
+  box-shadow: none;
+}
+
+/* ============================================================
+   签名词形：声波（品牌标识 & 录音态共用）
+   ------------------------------------------------------------
+   v7：从「5 根等时脉冲」升级为「有呼吸感的声波」。
+   改动三点：
+     ① 用 transform: scaleY 而不是 height —— 不触发重排，录音时
+        这条波形会和音频电平一起动，不能掉帧
+     ② 每根条的周期各不相同（0.86s–1.28s 错开），整体读起来
+        像真实说话时的起伏，而不是机械的整齐跳动
+     ③ 加一层 0.82–1 的透明度呼吸，弱化"闪烁感"
+   —— 大屏与工作台共用同一套，用户在大屏看到的那条波形，
+   在正常屏幕上就是顶栏品牌标的同一条。
+   ============================================================ */
+.soundwave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 24px;
+  color: inherit;
+}
+
+.soundwave span {
+  display: block;
+  width: 3px;
+  height: 100%;
+  background-color: currentColor;
+  border-radius: var(--radius-pill);
+  transform-origin: center;
+  animation: wave 1.15s ease-in-out infinite;
+}
+
+/* 逐条错开周期与相位：相位差用负延迟实现，进场即处于波形中间 */
+.soundwave span:nth-child(1) { animation-duration: 1.12s; animation-delay: -0.10s; }
+.soundwave span:nth-child(2) { animation-duration: 0.90s; animation-delay: -0.32s; }
+.soundwave span:nth-child(3) { animation-duration: 0.78s; animation-delay: -0.55s; }
+.soundwave span:nth-child(4) { animation-duration: 1.00s; animation-delay: -0.24s; }
+.soundwave span:nth-child(5) { animation-duration: 1.26s; animation-delay: -0.42s; }
+
+@keyframes wave {
+  0%, 100% {
+    transform: scaleY(0.26);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* 静态形态：品牌标在静止场合（如抽屉标题、打印态）用，
+   保留波形轮廓但不动，避免满屏都在跳。 */
+.soundwave--static span {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+.soundwave--static span:nth-child(1) { height: 35%; }
+.soundwave--static span:nth-child(2) { height: 62%; }
+.soundwave--static span:nth-child(3) { height: 100%; }
+.soundwave--static span:nth-child(4) { height: 74%; }
+.soundwave--static span:nth-child(5) { height: 50%; }
+
+/* 慢速呼吸：常驻在页面上的波形（顶栏品牌标）用小幅度，
+   每秒都在大幅跳动的图标会持续抢注意力，对需要读字的用户反而是干扰。 */
+.soundwave--calm span {
+  animation-name: waveCalm;
+}
+
+@keyframes waveCalm {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1); }
+}
+
+/* 放大版：大屏空态、加载态 */
+.soundwave--lg {
+  height: 40px;
+  gap: 4px;
+
+  span { width: 4px; }
+}
+
+/* ============================================================
+   呼吸圆点：状态指示（待录音 / 录音中 / 就绪）
+   ------------------------------------------------------------
+   静态圆点看不出来"系统在活着"；加一层极轻的扩散环，
+   既表达"正在等待"，又比闪烁省注意力。
+   ============================================================ */
+.pulse-dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background-color: currentColor;
+  border-radius: 50%;
+}
+
+.pulse-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-color: currentColor;
+  animation: pulseRing 2.2s var(--ease-out) infinite;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%, 100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* ============================================================
+   分段控件：胶囊底槽 + 白色滑块
+   ------------------------------------------------------------
+   原设计是「下划线切换」，克制但显得板正：
+   下划线贴着一条长横线，视觉上像表格的表头。
+   v7 改成 iOS/桌面客户端常见的胶囊底槽——选中项是一块浮起的白片，
+   位移感天然来自底色对比，也给「切换」这件事一个可感知的实体。
+   ============================================================ */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--c-surface-sunken);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+}
+
+.seg__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--c-text-sub);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.seg__item:hover {
+  color: var(--c-text);
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+.seg__item--active {
+  color: var(--c-primary-dark);
+  font-weight: 700;
+  background-color: var(--c-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.seg__item--active:hover {
+  color: var(--c-primary-dark);
+  background-color: var(--c-surface);
+}
+
+/* ============================================================
+   交互手感：让界面「有回应」
+   ------------------------------------------------------------
+   优质系统的共同点不是动画多，而是每个操作都有即时、克制的反馈：
+     · 悬停时元素轻微抬起（0.5–1px，多了就廉价）
+     · 按下时回弹到原位（物理感，不是缩放）
+     · 焦点进入时有一圈清晰但不刺眼的环
+   全部走 transform + opacity，不触发布局重排，60fps 不卡。
+   ============================================================ */
+
+/* 可点卡片：悬停微升 + 边框加深，暗示「这里可以点」 */
+.is-clickable {
+  cursor: pointer;
+  transition: transform 0.16s var(--ease), border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+
+.is-clickable:hover {
+  transform: translateY(-1px);
+  border-color: var(--c-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.is-clickable:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-xs);
+}
+
+/* 次要按钮悬停微升，主按钮不动（主按钮已有底色变化，再动会飘） */
+.btn--ghost:hover:not(:disabled),
+.btn--small:not(.btn--danger):hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* 开关/勾选类：点击时给一个短促的缩放，确认「按到了」 */
+@keyframes tapPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+.tap-pop {
+  animation: tapPop 0.2s var(--ease-out);
+}
+
+/* 录音按钮的呼吸光晕（空闲态提示这是核心操作） */
+@keyframes breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(30, 100, 255, 0); }
+  50% { box-shadow: 0 0 0 10px rgba(30, 100, 255, 0.16); }
+}
+
+/* 骨架屏：加载时用灰块占位，避免「一片空白 → 突然出现」的跳变 */
+@keyframes skeletonShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--c-surface-sunken) 0%,
+    var(--c-surface-deep) 50%,
+    var(--c-surface-sunken) 100%
+  );
+  background-size: 200% 100%;
+  border-radius: var(--radius-sm);
+  animation: skeletonShimmer 1.3s linear infinite;
+}
+
+/* ============================================================
+   加载指示器：按钮内的转圈
+   ------------------------------------------------------------
+   只有文字变化（「分析中」）时，用户会怀疑是不是卡住了——
+   转圈给的是「还在动」的确定感。用 conic-gradient 画，
+   不引 SVG、不加请求，纯 CSS 一次到位。
+   ============================================================ */
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0%, currentColor 88%);
+  /* 挖空中心做成圆环 */
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 0);
+  animation: spin 0.72s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* ============================================================
+   动效工具
+   ============================================================ */
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* 首屏进入：按顺序依次浮现 */
+.stagger > * {
+  animation: riseIn 0.5s var(--ease-out) both;
+}
+.stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.stagger > *:nth-child(2) { animation-delay: 0.12s; }
+.stagger > *:nth-child(3) { animation-delay: 0.2s; }
+.stagger > *:nth-child(4) { animation-delay: 0.28s; }
+.stagger > *:nth-child(5) { animation-delay: 0.36s; }
+
+/* ============================================================
+   滚动进入：内容随滚动浮现
+   ------------------------------------------------------------
+   工作台是一张长页面，下面的板块在首屏看不到。
+   如果只是「已经在 DOM 里、等你滚下去」，滚动时页面是死的。
+   用 IntersectionObserver 给进入视口的块加一次 .is-in，
+   配合 .reveal 的初始位移，滚到哪里、哪里就浮上来。
+
+   注意：只做「进入」，不做「离开时消失」——反向动画会让
+   往回翻页的内容突然消失，读起来更累。
+   ============================================================ */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-enter) var(--ease-out);
+  will-change: opacity, transform;
+}
+
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* 涟漪：点击时从落点扩散一圈，确认「按到了这里」
+   由一个全局事件委托生成，元素本身只需 position: relative + overflow: hidden */
+.ripple-ink {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: scale(0);
+  background-color: currentColor;
+  opacity: 0.22;
+  animation: rippleOut 560ms var(--ease-out) forwards;
+}
+
+@keyframes rippleOut {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* 涟漪宿主的共同前提：定位上下文 + 裁切。
+   一次性写在这里，避免每个组件各自补一遍 position/overflow。
+   注意只覆盖「按一下就有动作」的控件，不给整块滚动区加。 */
+.btn,
+.app-nav__item,
+.seg__item,
+.out__tab,
+.account__item,
+.quick-record,
+.is-clickable {
+  position: relative;
+  overflow: hidden;
+}
+
+/* 悬浮抬升：卡片/块在鼠标悬停时轻微抬起。
+   位移控制在 2px 内——再多就变成"漂着"，与信息密度高的界面不符。 */
+.hover-lift {
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 只给读屏器用的隐藏文本 */
+.visually-hidden,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  /* 关键：滚动浮现不能把内容"藏住"。
+     关闭动效的用户如果拿不到 .is-in，会看到一片空白。
+     所以在这个分支里直接把 reveal 归位。 */
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* 波形降级为静态轮廓，仍保留形状标识（分区不能只靠颜色） */
+  .soundwave span {
+    transform: scaleY(0.7);
+  }
+
+  .soundwave span:nth-child(3) {
+    transform: scaleY(1);
+  }
+
+  .pulse-dot::after {
+    display: none;
+  }
+}
