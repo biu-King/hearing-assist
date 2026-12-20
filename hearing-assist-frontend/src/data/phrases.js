@@ -195,6 +195,56 @@ export const SUGGEST_INTENTS = [
     ]
   },
   {
+    key: 'daily-help',
+    scenes: ['daily', 'medical', 'shopping', 'transport', 'government'],
+    keywords: ['帮', '救', '报警', '求助', '110', '120', '晕倒', '走失'],
+    phrases: [
+      '我听力不好，现在需要帮助，麻烦您帮我一下。',
+      '请帮我拨打 110 或联系我的家人，谢谢。',
+      '我可以说不清楚，麻烦您看着我写的内容，谢谢。'
+    ]
+  },
+  {
+    key: 'transport-taxi',
+    scenes: ['transport'],
+    keywords: ['打车', '出租', '网约车', '导航', '地址', '送'],
+    phrases: [
+      '我要去这个地方，麻烦您帮我指一下路。',
+      '请把目的地地址写给我，我拿给司机看。',
+      '到了麻烦您提醒我一下，谢谢。'
+    ]
+  },
+  {
+    key: 'transport-wc',
+    scenes: ['transport', 'shopping', 'daily', 'medical', 'government'],
+    keywords: ['厕所', '洗手间', '卫生间', '出口', '电梯', '楼梯'],
+    phrases: [
+      '请问洗手间在哪里？麻烦您指一下。',
+      '请问出口往哪边走？',
+      '请问电梯 / 楼梯在哪里？'
+    ]
+  },
+  {
+    key: 'shopping-pharmacy',
+    scenes: ['shopping', 'medical'],
+    keywords: ['买药', '药店', '退烧', '止痛', '感冒', '处方'],
+    phrases: [
+      '我想买这个药，请问一天吃几次、一次吃多少？',
+      '这个药需要处方吗？有别的可以替代的吗？',
+      '麻烦把用法和注意事项写给我，谢谢。'
+    ]
+  },
+  {
+    key: 'gov-id',
+    scenes: ['government'],
+    keywords: ['身份证', '户口', '社保', '医保', '证明', '复印件'],
+    phrases: [
+      '请问办这个需要带身份证和复印件吗？',
+      '我带的材料够不够？还缺什么？',
+      '麻烦把还需要的材料写给我，谢谢。'
+    ]
+  },
+  {
     key: 'daily-hearing',
     scenes: ['daily', 'medical', 'shopping', 'transport', 'government'],
     keywords: ['听', '聋', '慢', '重复', '再说', '写'],
@@ -230,22 +280,30 @@ export function suggestLocal (text, scene, contextPoints = []) {
 
   const scored = []
   for (const intent of SUGGEST_INTENTS) {
-    if (!intent.keywords.some((k) => input.includes(k))) continue
+    const hits = intent.keywords.filter((k) => input.includes(k))
+    if (!hits.length) continue
     const inScene = !scene || intent.scenes.includes(scene)
     // 命中场景的意图排前面；跨场景命中也保留，只是降权
     const base = inScene ? 0.9 : 0.66
+    // 「输入越多越精准」：命中关键词越多、越长，意图越明确，得分越高。
+    // 例如「头」只命中 1 个单字关键词，而「我头晕恶心」同时命中多个，
+    // 后者应当把更贴切的句式排到前面。上限 0.98，不压过服务端高分候选。
+    const matchedLen = hits.reduce((sum, k) => sum + k.length, 0)
+    const precision = Math.min(0.08, Math.min(0.04, (hits.length - 1) * 0.03) + Math.min(0.04, matchedLen * 0.006))
     intent.phrases.forEach((p, i) => {
-      scored.push({ text: p, source: 'local', score: base - i * 0.03 })
+      scored.push({ text: p, source: 'local', score: Math.min(0.98, base + precision - i * 0.03) })
     })
   }
 
   const head = trimTail(input)
+  // 输入越长说明用户已经把话说具体了，通用补全只做兜底，降低权重避免挤掉意图句
+  const genericBase = input.length >= 6 ? 0.38 : 0.45
   const generic = [
     `${head}，可以麻烦您写下来给我看吗？`,
     `${head}，麻烦您说慢一点，我听力不太好。`
   ]
   generic.forEach((p, i) => {
-    scored.push({ text: p, source: 'local', score: 0.45 - i * 0.02 })
+    scored.push({ text: p, source: 'local', score: genericBase - i * 0.02 })
   })
 
   for (const point of contextPoints.slice(-3)) {
