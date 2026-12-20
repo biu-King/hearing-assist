@@ -58,6 +58,28 @@
           <span v-if="replies.length">回复建议 {{ replies.length }} 条</span>
           <span class="stage-meta__tip">（详细内容请切换回「正常字幕版」查看）</span>
         </p>
+
+        <!-- F2：大屏是对着对方的那一屏，确认按钮就该长在这里。
+             按钮比正常版更大，隔着一张桌子也能看清、按得准。 -->
+        <div v-if="recordId" class="stage-confirm" role="group" aria-label="请对方确认要点">
+          <p class="stage-confirm__label">请对方确认</p>
+          <div class="stage-confirm__btns">
+            <button
+              v-for="opt in CONFIRM_OPTIONS"
+              :key="opt.value"
+              class="stage-confirm__btn"
+              :class="`stage-confirm__btn--${opt.value.toLowerCase()}`"
+              :aria-pressed="confirmResult === opt.value"
+              type="button"
+              @click="$emit('confirm', opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+          <p class="stage-confirm__done" aria-live="polite">
+            {{ confirmLabel ? `已记录：对方选了「${confirmLabel}」` : '对方看完后点一个，结果会存档' }}
+          </p>
+        </div>
       </div>
     </div>
 
@@ -121,10 +143,25 @@ const props = defineProps({
   /** 未同意隐私说明时禁用录音 */
   disabled: { type: Boolean, default: false },
   /** 当前用户名 */
-  username: { type: String, default: '' }
+  username: { type: String, default: '' },
+  /** 当前展示的记录 ID；没有记录时不显示确认条 */
+  recordId: { type: Number, default: null },
+  /** 已落库的确认结果：YES / NO / PARTIAL */
+  confirmResult: { type: String, default: '' }
 })
 
-const emit = defineEmits(['success', 'select', 'older', 'newer', 'switch'])
+const emit = defineEmits(['success', 'select', 'older', 'newer', 'switch', 'confirm'])
+
+/** 确认三选项：与正常版同源文案，避免两处说法不一致 */
+const CONFIRM_OPTIONS = [
+  { value: 'YES', label: '是' },
+  { value: 'NO', label: '否' },
+  { value: 'PARTIAL', label: '部分' }
+]
+
+const CONFIRM_LABEL = { YES: '是', NO: '否', PARTIAL: '部分' }
+
+const confirmLabel = computed(() => CONFIRM_LABEL[props.confirmResult] || '')
 
 const hasText = computed(() => props.transcript.trim() !== '')
 
@@ -336,6 +373,64 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     margin-left: 10px;
     font-weight: 500;
     opacity: 0.78;
+  }
+}
+
+/* F2 大屏确认条：深色底上用实心大按钮，对方不用凑近看 */
+.stage-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+
+  &__label {
+    font-size: var(--fs-body);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--stage-text-sub);
+  }
+
+  &__btns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(120px, 1fr));
+    gap: 16px;
+    width: min(720px, 100%);
+  }
+
+  &__btn {
+    min-height: 76px;
+    font-size: clamp(22px, 2vw, 32px);
+    font-weight: 700;
+    color: var(--stage-text);
+    background-color: var(--stage-surface-2);
+    border: 2px solid var(--stage-border);
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: transform 0.12s var(--ease-out), background-color 0.16s, border-color 0.16s;
+
+    &:hover {
+      border-color: #ffffff;
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &[aria-pressed='true'] {
+      color: #0b1220;
+      border-color: transparent;
+    }
+
+    &--yes[aria-pressed='true'] { background-color: #34d399; }
+    &--no[aria-pressed='true'] { background-color: #f87171; }
+    &--partial[aria-pressed='true'] { background-color: #fbbf24; }
+  }
+
+  &__done {
+    font-size: var(--fs-small);
+    font-weight: 600;
+    color: var(--stage-text-sub);
   }
 }
 

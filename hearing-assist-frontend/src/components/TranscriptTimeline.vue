@@ -29,6 +29,12 @@
           <p class="tl__meta">
             <span v-if="isMock(item.rec)" class="tl__tag tl__tag--mock">示例</span>
             <span v-if="isKey(item.rec.transcript)" class="tl__tag">关键信息</span>
+            <!-- F2：这一轮的要点对方是否确认过，回看时一眼可见 -->
+            <span
+              v-if="item.rec.confirmResult"
+              class="tl__tag tl__tag--confirm"
+              :class="`tl__tag--${String(item.rec.confirmResult).toLowerCase()}`"
+            >{{ confirmLabel(item.rec.confirmResult) }}</span>
             <span v-if="item.gapText" class="tl__gap">间隔 {{ item.gapText }}</span>
             <time v-if="item.rec.createdAt" class="tl__time">{{ formatTime(item.rec.createdAt) }}</time>
           </p>
@@ -87,6 +93,12 @@ function isKey (text) {
  */
 function isMock (rec) {
   return !!(rec && rec.summaryJson && rec.summaryJson.includes('_mock'))
+}
+
+/** F2 确认结果 → 徽标文案 */
+function confirmLabel (result) {
+  const map = { YES: '对方确认', NO: '对方否定', PARTIAL: '部分确认' }
+  return map[String(result || '').toUpperCase()] || ''
 }
 
 /**
@@ -261,6 +273,24 @@ function formatTime (value) {
   color: var(--c-text-sub);
   background-color: transparent;
   border: 1px solid var(--c-border-strong);
+}
+
+/* F2 确认徽标：与历史列表、主区按钮同一套语义色 */
+.tl__tag--confirm {
+  &.tl__tag--yes {
+    color: var(--c-success);
+    background-color: var(--c-signal-soft);
+  }
+
+  &.tl__tag--no {
+    color: var(--c-danger);
+    background-color: var(--c-danger-soft);
+  }
+
+  &.tl__tag--partial {
+    color: var(--c-warn);
+    background-color: var(--c-warn-soft);
+  }
 }
 
 .tl__time {
