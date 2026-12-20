@@ -1393,6 +1393,50 @@ public class LLMService {
     }
 
     /**
+     * 表达预测（F1 的 L3 层）：根据用户已输入的文字、场景与上文，
+     * 生成 3-4 条「用户接下来可能要说」的完整口语句子。
+     *
+     * 失败、未配置模型或熔断冷却中一律返回空列表：
+     * 调用方一定还有本地句式兜底，输入框绝不能因为模型不可用而卡住。
+     *
+     * @param input   用户已在输入框打出的文字（至少 2 个字）
+     * @param scene   场景标签（可为空）
+     * @param context 上文要点（可为空）
+     * @return 候选句列表，永不返回 null
+     */
+    public List<String> suggest(String input, String scene, String context) {
+        List<String> result = new ArrayList<>();
+        if (input == null || input.trim().length() < 2) return result;
+        if (noProviderConfigured() || isUpstreamBlocked()) {
+            log.info("表达预测跳过上游调用（未配置或熔断中）");
+            return result;
+        }
+        String prompt = "你是帮助听障人士开口说话的助手。用户正在面对面沟通，已经打出了：「"
+                + clip(input.trim(), 60) + "」。"
+                + (scene != null && !scene.isBlank() ? "沟通场景是：" + scene + "。" : "")
+                + (context != null && !context.isBlank() ? "上文要点：" + clip(context, 200) + "。" : "")
+                + "请给出 3 到 4 条用户接下来最可能要说出口的话。要求：每条都是完整、礼貌、第一人称的口语句子；"
+                + "不超过 40 个字；必须承接用户已输入的意思；不要复述用户原话；不要编造事实。"
+                + "只返回纯JSON：{\"candidates\":[\"句子1\",\"句子2\"]}，不要包含markdown代码块标记。";
+        try {
+            JSONObject parsed = parseJsonSafely(callWithCandidateFallback(input, prompt));
+            if (parsed != null) {
+                JSONArray arr = parsed.optJSONArray("candidates");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length() && result.size() < 4; i++) {
+                        String v = arr.optString(i, "").trim();
+                        if (v.isEmpty() || v.length() > 60) continue;
+                        if (!result.contains(v)) result.add(v);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("表达预测调用失败，交由本地候选兜底: {}", describeError(e));
+        }
+        return result;
+    }
+
+    /**
      * 把模型返回的教练结果收敛成稳定结构：字段齐备、数组有界、单项有长上限。
      *
      * 模型偶尔会返回超长文本或非数组字段，直接透传会撑破前端布局，

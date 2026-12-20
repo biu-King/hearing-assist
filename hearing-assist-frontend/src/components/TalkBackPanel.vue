@@ -25,8 +25,32 @@
         rows="3"
         placeholder="例如：你好，我听力不好，请说慢一点，或者写下来给我看。"
         aria-describedby="talk-tip"
+        @keydown="onInputKeydown"
       ></textarea>
     </label>
+
+    <!-- 表达预测：打两个字就猜你接下来要说什么，↑↓ 选择、回车填入 -->
+    <div v-if="candidates.length" class="suggest" role="group" aria-label="表达预测候选">
+      <div class="suggest__head">
+        <span class="suggest__title">猜你要说</span>
+        <span v-if="suggestLoading" class="suggest__state">正在想…</span>
+        <span v-else class="suggest__hint">↑↓ 选择，回车填入</span>
+      </div>
+      <ul class="suggest__list">
+        <li v-for="(c, i) in candidates" :key="c.text">
+          <button
+            class="suggest__item"
+            :class="{ 'suggest__item--active': i === activeIndex }"
+            type="button"
+            :aria-pressed="i === activeIndex"
+            @click="adopt(c)"
+          >
+            <span class="suggest__text">{{ c.text }}</span>
+            <span v-if="c.source === 'model'" class="suggest__tag">智能</span>
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <div class="talk__rates" role="group" aria-label="朗读语速">
       <span class="talk__rates-label">语速</span>
@@ -118,13 +142,20 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { PHRASE_GROUPS } from '../data/phrases.js'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { PHRASE_GROUPS, suggestLocal } from '../data/phrases.js'
+import { fetchSuggest } from '../api/extension.js'
 import { SPEECH_RATES, speakSmart, speechState, stopSpeaking } from '../utils/speech.js'
 
 const props = defineProps({
   /** 要朗读的文字（由父组件持有，便于「采用回复建议」写入） */
-  draft: { type: String, default: '' }
+  draft: { type: String, default: '' },
+  /** 当前场景 key，用于给候选排序 */
+  scene: { type: String, default: 'daily' },
+  /** 当前会话最近几轮的核心诉求（L2 上文候选） */
+  recentPoints: { type: Array, default: () => [] },
+  /** 当前会话 ID，可为空 */
+  conversationId: { type: [Number, String], default: null }
 })
 
 const emit = defineEmits(['update:draft'])
@@ -172,6 +203,120 @@ function sayIt (phrase) {
   emit('update:draft', phrase)
   speakSmart(phrase, { voice: voice.value, speed: rateKey.value, browserRate: rate.value, source: 'talkback' })
 }
+
+// ==================== 表达预测（F1） ====================
+
+/** 候选句列表：本地候选先出，服务端候选后到后合并不重排 */
+const candidates = ref([])
+/** 键盘高亮的候选下标，-1 表示无 */
+const activeIndex = ref(-1)
+const suggestLoading = ref(false)
+/** 采用候选后跳过一轮刷新，否则「猜自己猜的话」会无限循环 */
+let skipNext = false
+let debounceTimer = null
+/** 请求序号：只认最后一次请求的返回，避免慢响应覆盖新输入 */
+let requestSeq = 0
+/** 同一句话只向后端要一次；后端另有 5 分钟缓存 */
+const remoteCache = new Map()
+
+/**
+ * 输入变化时刷新候选。
+ *
+ * 本地句式同步出（不等待、断网可用），400ms 停顿后才去问服务端，
+ * 这样连续打字不会把每个中间状态都发出去消耗额度。
+ */
+function refreshSuggestions (val) {
+  const input = String(val || '').trim()
+  clearTimeout(debounceTimer)
+  if (skipNext) {
+    skipNext = false
+    candidates.value = []
+    activeIndex.value = -1
+    return
+  }
+  if (input.length < 1) {
+    requestSeq++
+    candidates.value = []
+    activeIndex.value = -1
+    suggestLoading.value = false
+    return
+  }
+  candidates.value = suggestLocal(input, props.scene, props.recentPoints)
+  activeIndex.value = candidates.value.length ? 0 : -1
+  // 只打了一个字时先不打扰服务端：中文单字歧义太大，等第二个字或停顿时再问
+  if (input.length >= 2) debounceTimer = setTimeout(() => loadRemote(input), 400)
+}
+
+/** 请求服务端候选（上文 + 模型），失败静默——本地候选已经够用 */
+async function loadRemote (input) {
+  const key = `${props.scene}|${input}`
+  if (remoteCache.has(key)) {
+    mergeCandidates(remoteCache.get(key))
+    return
+  }
+  const seq = ++requestSeq
+  suggestLoading.value = true
+  try {
+    const data = await fetchSuggest(input, props.scene, props.conversationId)
+    if (seq !== requestSeq) return
+    const list = Array.isArray(data && data.candidates) ? data.candidates : []
+    remoteCache.set(key, list)
+    mergeCandidates(list)
+  } catch (e) {
+    // 断网或超时：保留本地候选，无需打扰用户
+  } finally {
+    if (seq === requestSeq) suggestLoading.value = false
+  }
+}
+
+/** 合并服务端候选：只追加、不重排，避免列表闪烁 */
+function mergeCandidates (list) {
+  const merged = candidates.value.slice()
+  const seen = new Set(merged.map((c) => c.text))
+  for (const c of list) {
+    if (merged.length >= 5) break
+    const t = String((c && c.text) || '').trim()
+    if (!t || seen.has(t)) continue
+    seen.add(t)
+    merged.push({ text: t, source: (c && c.source) || 'model', score: Number(c && c.score) || 0 })
+  }
+  candidates.value = merged
+  if (activeIndex.value < 0 && merged.length) activeIndex.value = 0
+}
+
+/** 采用候选：填入并立刻朗读 */
+function adopt (c) {
+  if (!c || !c.text) return
+  skipNext = true
+  clearTimeout(debounceTimer)
+  candidates.value = []
+  activeIndex.value = -1
+  emit('update:draft', c.text)
+  speakSmart(c.text, { voice: voice.value, speed: rateKey.value, browserRate: rate.value, source: 'talkback' })
+}
+
+/** 输入框键盘操作：↑↓ 选择、回车填入、Esc 收起；输入法选词时不拦截回车 */
+function onInputKeydown (e) {
+  const n = candidates.value.length
+  if (!n) return
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    activeIndex.value = (activeIndex.value + 1) % n
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    activeIndex.value = (activeIndex.value - 1 + n) % n
+  } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && activeIndex.value >= 0) {
+    e.preventDefault()
+    adopt(candidates.value[activeIndex.value])
+  } else if (e.key === 'Escape') {
+    candidates.value = []
+    activeIndex.value = -1
+  }
+}
+
+watch(text, (val) => refreshSuggestions(val))
+watch(() => props.scene, () => refreshSuggestions(text.value))
+onBeforeUnmount(() => clearTimeout(debounceTimer))
 
 /** 供父组件在「采用回复建议」后聚焦并滚动到此处 */
 function focusInput () {
@@ -303,6 +448,94 @@ defineExpose({ focusInput })
   background-color: var(--c-warn-soft);
   border: 1px solid rgba(138, 100, 20, 0.35);
   border-radius: var(--radius-sm);
+}
+
+/* ---------- 表达预测候选 ---------- */
+/* 候选条放在输入框正下方：用户视线还没离开刚才打字的区域，
+   不需要往下找，抬手就能点。 */
+.suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background-color: var(--c-surface-sunken);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.suggest__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.suggest__title {
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--c-accent-text);
+}
+
+.suggest__state,
+.suggest__hint {
+  font-size: 13px;
+  color: var(--c-text-sub);
+}
+
+.suggest__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggest__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--c-text);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    color: var(--c-accent-text);
+    border-color: var(--c-accent-text);
+  }
+
+  &--active {
+    color: var(--c-accent-text);
+    border-color: var(--c-accent-text);
+    background-color: rgba(14, 159, 110, 0.08);
+  }
+}
+
+.suggest__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 「智能」标记：让用户知道这句是模型给的，而不是他刚才写的 */
+.suggest__tag {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--c-accent-text);
+  border: 1px solid currentColor;
+  border-radius: 999px;
 }
 
 /* ---------- 常用语 ---------- */

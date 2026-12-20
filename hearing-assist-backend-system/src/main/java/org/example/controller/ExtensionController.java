@@ -15,6 +15,7 @@ import org.example.service.ConversationService;
 import org.example.service.ConfirmTokenService;
 import org.example.service.LLMService;
 import org.example.service.LogService;
+import org.example.service.SuggestService;
 import org.example.service.TTSService;
 import org.example.service.TermCorrectionService;
 import org.example.service.UserService;
@@ -60,6 +61,7 @@ public class ExtensionController {
     private final UserService userService;
     private final LLMService llmService;
     private final ConfirmTokenService confirmTokenService;
+    private final SuggestService suggestService;
 
     // ==================== M1 会话 ====================
 
@@ -164,6 +166,39 @@ public class ExtensionController {
         } catch (Exception e) {
             log.error("生成沟通教练建议异常", e);
             return fail(result, UserFacingError.of(e, "生成建议失败，请稍后重试"));
+        }
+    }
+
+    // ==================== F1 表达预测 ====================
+
+    /**
+     * 表达预测：根据输入框已有文字、场景与当前会话上文，给出「接下来可能要说什么」。
+     *
+     * 前端会先用本地句式立刻出候选（不依赖网络），这个接口只负责补充
+     * 上文候选与模型候选。模型 3 秒硬超时，失败时返回本地候选并标 degraded，
+     * 输入体验不会因为上游不可用而中断。
+     *
+     * body: {text, scene, conversationId}
+     */
+    @PostMapping(value = "/suggest", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> suggest(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String text = str(body.get("text")).trim();
+        if (text.length() < 2) return fail(result, "请至少输入两个字");
+        // 长度设上限：候选是按输入缓存的，超长文本会让缓存键失去意义
+        if (text.length() > 200) text = text.substring(0, 200);
+        JSONObject data = new JSONObject();
+        try {
+            SuggestService.Result r = suggestService.suggest(uid, text,
+                    str(body.get("scene")), toLong(body.get("conversationId")));
+            data.put("candidates", r.candidates());
+            data.put("degraded", r.degraded());
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("生成表达预测异常", e);
+            return fail(result, UserFacingError.of(e, "预测失败，请直接输入或点常用语"));
         }
     }
 

@@ -246,7 +246,13 @@
           <!-- 侧轨：我方输出与沟通产物（桌面端 40%） -->
           <div class="work__side">
             <div ref="talkPanelEl" v-reveal="{ delay: 60 }" class="panel panel--talk zone zone--talk">
-              <TalkBackPanel ref="talkPanel" v-model:draft="talkDraft" />
+              <TalkBackPanel
+                ref="talkPanel"
+                v-model:draft="talkDraft"
+                :scene="context.scene"
+                :recent-points="talkRecentPoints"
+                :conversation-id="conversation.id"
+              />
             </div>
 
             <!-- 会话产物：教练建议与核对清单同属「这次沟通之后要做什么」，
@@ -474,6 +480,22 @@ const sceneHistoryText = computed(() => {
 
 /** 「我说给对方听」输入框内容；由 App 持有，便于把回复建议「采用」进来 */
 const talkDraft = ref('')
+
+/**
+ * 表达预测用的上文：当前会话最近 3 轮的核心诉求。
+ *
+ * 只取 key_request —— 那是识别阶段已经抽好的结论，短、可直接朗读，
+ * 拼进候选句时不需要再做任何推断，也就不会编造。
+ */
+const talkRecentPoints = computed(() => {
+  const points = []
+  for (const r of sessionRecords.value.slice(-3)) {
+    const s = parseSummary(r.summaryJson)
+    const point = s && s.key_request ? String(s.key_request).trim() : ''
+    if (point && !points.includes(point)) points.push(point)
+  }
+  return points
+})
 /** 「我说给对方听」面板 DOM 引用（采用建议后滚动定位） */
 const talkPanelEl = ref(null)
 /** 「我说给对方听」组件实例引用（用于聚焦输入框） */

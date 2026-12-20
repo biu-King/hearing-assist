@@ -85,6 +85,25 @@ export function fetchDisclosure () {
   })
 }
 
+// ==================== F1 表达预测 ====================
+
+/**
+ * 请求服务端补充候选（上文 + 模型）。
+ *
+ * 前端本地句式会先同步出候选，这个接口只做「补几条更好的」，
+ * 所以超时设得很短：模型来不及就放弃，绝不让输入体验等网络。
+ *
+ * @param {string} text 输入框已有文字
+ * @param {string} [scene] 场景 key
+ * @param {number|null} [conversationId] 当前会话 ID
+ * @returns {Promise<{candidates:Array<{text:string, source:string, score:number}>, degraded:boolean}>}
+ */
+export async function fetchSuggest (text, scene, conversationId) {
+  const { data } = await http.post('/ext/suggest', { text, scene, conversationId }, { timeout: 3500 })
+  if (data.code !== 0) throw new Error(data.msg || '预测失败')
+  return data.data || { candidates: [], degraded: true }
+}
+
 // ==================== M2 词库 ====================
 
 export function listTerms () {
