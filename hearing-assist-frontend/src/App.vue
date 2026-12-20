@@ -255,7 +255,7 @@
           </div>
 
           <!-- 侧轨：我方输出与沟通产物（桌面端 40%） -->
-          <div class="work__side">
+          <div ref="sideEl" class="work__side" :class="{ 'work__side--sticky': sideSticky }">
             <div ref="talkPanelEl" v-reveal="{ delay: 60 }" class="panel panel--talk zone zone--talk">
               <TalkBackPanel
                 ref="talkPanel"
@@ -325,6 +325,32 @@
         <footer v-if="!isStage" class="app-footer">
           <span>本工具仅用于辅助沟通，识别结果可能存在误差，请以对方原话为准。</span>
         </footer>
+
+        <!-- 手机端底部常驻操作条：顶栏滚出视野后，录音与历史仍一键可达。
+             桌面端不显示（顶栏已有常驻入口），大屏版与抽屉打开时也不显示。 -->
+        <nav v-if="!isStage && !drawerMode" class="mobar" aria-label="快捷操作">
+          <button
+            class="mobar__btn mobar__btn--main"
+            type="button"
+            :disabled="consent !== 'agreed' || mustChangePassword || recState === 'processing'"
+            :aria-label="recordTitle"
+            @click="jumpToRecord"
+          >
+            <SoundWave v-if="recState === 'recording'" :bars-count="5" size="xs" />
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            {{ recState === 'recording' ? '录音中' : recState === 'processing' ? '识别中' : '录音' }}
+          </button>
+          <button class="mobar__btn" type="button" @click="openDrawer('history', $event)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            历史
+          </button>
+        </nav>
 
         <!-- 全高抽屉：场景剧本 / 我的词库 / 历史记录共用一套容器。
              顶栏点哪个就显示哪个，避免维护三套几乎一样的浮层。
@@ -417,7 +443,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import RecorderPanel from './components/RecorderPanel.vue'
 import SummaryCards from './components/SummaryCards.vue'
 import TalkBackPanel from './components/TalkBackPanel.vue'
@@ -797,7 +823,39 @@ onMounted(() => {
   restoreFocusMode()
   bootstrap()
   window.addEventListener('keydown', onDrawerKeydown)
+  // 右栏吸顶：只在侧轨完整放得进视口时启用，超出视口保持普通滚动，避免下半截被截断
+  window.addEventListener('resize', updateSideSticky)
+  if (typeof ResizeObserver !== 'undefined') {
+    sideObserver = new ResizeObserver(updateSideSticky)
+    if (sideEl.value) sideObserver.observe(sideEl.value)
+  }
+  nextTick(updateSideSticky)
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onDrawerKeydown)
+  window.removeEventListener('resize', updateSideSticky)
+  if (sideObserver) sideObserver.disconnect()
+})
+
+/** 右栏容器引用与「是否吸顶」状态 */
+const sideEl = ref(null)
+const sideSticky = ref(false)
+let sideObserver = null
+
+/**
+ * 判断右栏能否吸顶：
+ * 侧轨比视口高时吸顶会把下半部分永远挡住（滚不到），所以只在
+ * 视口宽度 ≥1024px 且侧轨自然高度不超过视口时打开。
+ */
+function updateSideSticky () {
+  if (!sideEl.value) {
+    sideSticky.value = false
+    return
+  }
+  const fits = sideEl.value.scrollHeight <= window.innerHeight - 32
+  sideSticky.value = window.innerWidth >= 1024 && fits
+}
 
 /** 读取大字模式偏好 */
 function restoreFocusMode () {
@@ -1490,6 +1548,78 @@ function parseSummary (json) {
   border-left: 0;
 }
 
+/* 右栏吸顶：仅当侧轨高度能完整放进视口时由 JS 加上该类（见 updateSideSticky）。
+   条件不满足时保持普通滚动，避免下半截内容被挡在视口外。 */
+@media (min-width: 1024px) {
+  .work__side--sticky {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+  }
+}
+
+/* 手机端底部常驻操作条：默认隐藏，窄屏显示；安全区留白避免被手势条盖住 */
+.mobar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mobar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    gap: 10px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background-color: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid var(--c-border);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+    backdrop-filter: blur(8px);
+  }
+
+  .mobar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1;
+    min-height: 48px;
+    font-size: var(--fs-body);
+    font-weight: 700;
+    color: var(--c-text);
+    background-color: var(--c-surface);
+    border: 1px solid var(--c-border-strong);
+    border-radius: var(--radius-md, 10px);
+    cursor: pointer;
+
+    svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .mobar__btn--main {
+    flex: 1.5;
+    color: #ffffff;
+    background-color: var(--c-primary-btn);
+    border-color: transparent;
+
+    svg {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+    }
+  }
+}
+
 /* ============================================================
    面板：不再是「白卡片浮在灰底上」，而是纸面上的版面区块
    靠顶部细规则线与留白分区，不靠阴影与圆角
@@ -1916,7 +2046,7 @@ function parseSummary (json) {
               中缝竖线改为横向分隔线，历史抽屉改为底部整屏滑出 ---------- */
 @media (max-width: 767px) {
   .app {
-    padding: 0 16px 56px;
+    padding: 0 16px calc(78px + env(safe-area-inset-bottom));
     gap: 20px;
   }
 

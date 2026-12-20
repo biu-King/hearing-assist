@@ -87,6 +87,20 @@
           <p class="card__value">{{ value(summary && summary.place) }}</p>
         </article>
 
+        <!-- 人物：仅当模型抽到人物角色时显示（任务书字段：时间/地点/人物/诉求/待办） -->
+        <article v-if="hasPerson" class="card card--person">
+          <h3 class="card__label">
+            <span class="card__ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="8.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <path d="M4.8 20c.8-3.6 3.6-5.6 7.2-5.6s6.4 2 7.2 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </span>
+            人物
+          </h3>
+          <p class="card__value">{{ value(summary && summary.person) }}</p>
+        </article>
+
         <!-- 核心诉求 -->
         <article class="card card--highlight">
           <h3 class="card__label">
@@ -222,6 +236,11 @@ function speakReply (item, index) {
 }
 
 const todos = computed(() => normalizeList(props.summary && props.summary.todos))
+/** 人物字段非空才显示卡片：降级摘要里该字段固定为空，不留一张「—」占位卡 */
+const hasPerson = computed(() => {
+  const p = props.summary && props.summary.person
+  return p != null && String(p).trim() !== ''
+})
 /**
  * 回复建议。
  *

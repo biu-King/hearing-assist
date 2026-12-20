@@ -72,6 +72,7 @@ export function buildRecordLines (items, formatFull) {
         lines.push(`时间：${s.time || '—'}　地点：${s.place || '—'}`)
       }
       if (s.key_request) lines.push(`核心诉求：${s.key_request}`)
+      if (s.person) lines.push(`人物：${s.person}`)
       const todos = asList(s.todos)
       if (todos.length) lines.push(`待办：\n${todos.map((t) => `  - ${t}`).join('\n')}`)
       const replies = asList(s.reply_suggestions)

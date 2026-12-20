@@ -48,7 +48,7 @@ public class LLMService {
     private static final String SYSTEM_PROMPT =
             "你是一个听障人士辅助沟通助手。用户会给你一段对话的语音转写文本。"
             + "请提取核心信息，以JSON格式返回，必须包含以下字段："
-            + "summary(50字摘要), time(时间), place(地点), "
+            + "summary(50字摘要), time(时间), place(地点), person(人物，如医生、店员、工作人员，没有则为空字符串), "
             + "key_request(核心诉求), todos(待办事项数组), reply_suggestions(回复建议数组)。"
             + "只返回纯JSON，不要包含markdown代码块标记。";
 
@@ -553,6 +553,7 @@ public class LLMService {
         mock.put("summary", summary.isEmpty() ? "（无文本输入）" : summary);
         mock.put("time", "今天下午三点");
         mock.put("place", "医院");
+        mock.put("person", "医生");
         mock.put("key_request", "前往医院复诊");
         mock.put("todos", new JSONArray().put("下午三点去医院复诊"));
         mock.put("reply_suggestions", new JSONArray()
@@ -587,6 +588,8 @@ public class LLMService {
         degraded.put("summary", summary.isEmpty() ? "（无文本输入）" : summary);
         degraded.put("time", time);
         degraded.put("place", place);
+        // 人物字段是模型能力，规则抽取不臆测；留空串保持字段齐全，前端按空值隐藏
+        degraded.put("person", "");
         degraded.put("key_request", keyRequest);
         degraded.put("todos", extractTodos(safe));
         degraded.put("reply_suggestions", buildDegradedReplies(time, place, keyRequest));
