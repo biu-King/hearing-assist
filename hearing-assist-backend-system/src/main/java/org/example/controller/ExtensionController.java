@@ -186,7 +186,7 @@ public class ExtensionController {
         Long uid = currentUserId(session);
         if (uid == null) return fail(result, "尚未登录，请先登录");
         String text = str(body.get("text")).trim();
-        if (text.length() < 2) return fail(result, "请至少输入两个字");
+        if (text.isEmpty()) return fail(result, "请输入要说的内容");
         // 长度设上限：候选是按输入缓存的，超长文本会让缓存键失去意义
         if (text.length() > 200) text = text.substring(0, 200);
         JSONObject data = new JSONObject();

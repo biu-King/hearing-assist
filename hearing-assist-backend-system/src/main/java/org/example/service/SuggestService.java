@@ -60,6 +60,42 @@ public class SuggestService {
     private final ConversationMapper conversationMapper;
     private final CommunicationRecordMapper recordMapper;
 
+    /**
+     * 服务端本地句式（L1'）：关键词 → 场景 → 完整句。
+     *
+     * 与前端 phrases.js 的 SUGGEST_INTENTS 是同一套意图，但这里只保留
+     * 最高频的几类：服务端候选是在前端本地候选之后追加的，
+     * 作用是「模型不可用时接口本身也拿得出像样的句子」，不需要全量镜像。
+     */
+    private record Rule(List<String> scenes, String[] keywords, String[] phrases) {
+    }
+
+    private static final List<Rule> RULES = List.of(
+            new Rule(List.of("medical"), new String[]{"头晕", "头", "晕", "眩"}, new String[]{
+                    "我头晕得厉害，想挂内科看一下。",
+                    "我头晕有一段时间了，需要做哪些检查？"}),
+            new Rule(List.of("medical"), new String[]{"疼", "痛", "难受", "不舒服"}, new String[]{
+                    "我这里疼，请问应该挂哪个科？",
+                    "这个疼已经好几天了，需要吃什么药？"}),
+            new Rule(List.of("medical", "shopping"), new String[]{"药", "过敏", "剂量"}, new String[]{
+                    "我对这种药过敏，麻烦您换一种。",
+                    "这个药一天吃几次、一次几粒？"}),
+            new Rule(List.of("medical"), new String[]{"挂号", "看病", "医生", "检查"}, new String[]{
+                    "我想挂号看医生，请问在哪里排队？",
+                    "我需要做哪些检查？大概要多少钱？"}),
+            new Rule(List.of("shopping"), new String[]{"多少", "价格", "贵", "便宜", "钱"}, new String[]{
+                    "请问这个多少钱？可以便宜一点吗？",
+                    "可以扫码付款吗？"}),
+            new Rule(List.of("shopping"), new String[]{"尺码", "换", "颜色", "大小"}, new String[]{
+                    "我想换一个尺码，可以吗？",
+                    "这个有别的颜色吗？"}),
+            new Rule(List.of("transport"), new String[]{"怎么", "在哪", "站", "车", "地铁"}, new String[]{
+                    "请问去这个地方怎么走？",
+                    "麻烦您到站的时候提醒我一下，谢谢。"}),
+            new Rule(List.of("government"), new String[]{"材", "办", "流程", "表"}, new String[]{
+                    "我需要办理这个业务，要带哪些材料？",
+                    "这个要多久能办好？"}));
+
     private final Map<String, Entry> cache = new ConcurrentHashMap<>();
 
     /** 模型调用单独线程池：超时后可取消，不占用 Web 请求线程 */
@@ -94,7 +130,8 @@ public class SuggestService {
      */
     public Result suggest(Long userId, String text, String scene, Long conversationId) {
         String input = text == null ? "" : text.trim();
-        if (input.length() < 2) return new Result(new JSONArray(), false);
+        // 单个汉字也出候选：中文一个字已经能表达意图，卡在 2 字会让用户看不到建议
+        if (input.isEmpty()) return new Result(new JSONArray(), false);
 
         String sceneKey = scene == null ? "" : scene.trim();
         String cacheKey = sceneKey + "|" + input;
@@ -109,20 +146,25 @@ public class SuggestService {
         // L3：模型层。先占位，成功则排在最前（质量最高）
         List<String> modelLines = new ArrayList<>();
         boolean degraded = false;
-        try {
-            String sceneLabel = SCENE_LABELS.getOrDefault(sceneKey, "");
-            Future<List<String>> future = pool.submit(
-                    () -> llmService.suggest(input, sceneLabel, String.join("；", contextPoints)));
-            modelLines = future.get(MODEL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
+        if (input.length() < 2) {
+            // 单字歧义太大，不值得为它消耗一次模型额度，直接用本地候选
             degraded = true;
-            log.info("表达预测模型超时（{}ms），降级为本地候选", MODEL_TIMEOUT_MS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            degraded = true;
-        } catch (Exception e) {
-            degraded = true;
-            log.warn("表达预测模型调用失败: {}", e.getMessage());
+        } else {
+            try {
+                String sceneLabel = SCENE_LABELS.getOrDefault(sceneKey, "");
+                Future<List<String>> future = pool.submit(
+                        () -> llmService.suggest(input, sceneLabel, String.join("；", contextPoints)));
+                modelLines = future.get(MODEL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException e) {
+                degraded = true;
+                log.info("表达预测模型超时（{}ms），降级为本地候选", MODEL_TIMEOUT_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                degraded = true;
+            } catch (Exception e) {
+                degraded = true;
+                log.warn("表达预测模型调用失败: {}", e.getMessage());
+            }
         }
         for (String line : modelLines) add(merged, line, "model", 0.92);
 
@@ -132,6 +174,7 @@ public class SuggestService {
         }
 
         // L1'：服务端兜底句式，保证断网或模型不可用时返回的也不是空数组
+        addRules(merged, input, sceneKey);
         add(merged, input + "，可以麻烦您写下来给我看吗？", "local", 0.5);
         add(merged, input + "，麻烦您说慢一点，我听力不太好。", "local", 0.45);
 
@@ -176,6 +219,25 @@ public class SuggestService {
             return v.length() > 30 ? v.substring(0, 30) : v;
         } catch (Exception e) {
             return "";
+        }
+    }
+
+    /** 意图句式：命中关键词后按「场景内优先」排序加入 */
+    private void addRules(JSONArray arr, String input, String scene) {
+        for (Rule rule : RULES) {
+            boolean hit = false;
+            for (String k : rule.keywords()) {
+                if (input.contains(k)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) continue;
+            boolean inScene = scene.isEmpty() || rule.scenes().contains(scene);
+            String[] phrases = rule.phrases();
+            for (int i = 0; i < phrases.length; i++) {
+                add(arr, phrases[i], "local", (inScene ? 0.9 : 0.64) - i * 0.03);
+            }
         }
     }
 
