@@ -187,7 +187,7 @@ public class SuggestService {
         add(merged, input + "，麻烦您说慢一点，我听力不太好。", "local", 0.45);
 
         // 个性化：按过去反馈的 7 天半衰期权重微调排序。
-        // 幅度刻意压得很小（±0.15），让「用过一次」能提上来，又不至于
+        // 幅度刻意压得很小（±0.24），让「常用的一句」能提上来，又不至于
         // 把明显不相关的句子顶掉。
         JSONArray result = limit(rankByPreference(merged, preferenceWeights(userId)), 5);
         if (result.length() > 0) {
@@ -256,7 +256,9 @@ public class SuggestService {
             JSONObject o = src.getJSONObject(i);
             Double w = weights.get(o.optString("text"));
             if (w != null && w != 0) {
-                double delta = Math.max(-0.15, Math.min(0.15, w * 0.05));
+                // 单次采用 +0.08：足以让「我常说的那句」越过相邻候选，
+                // 又不足以把通用补全顶到场景意图句前面
+                double delta = Math.max(-0.24, Math.min(0.24, w * 0.08));
                 o.put("score", Math.max(0.05, Math.min(0.99, o.optDouble("score", 0.5) + delta)));
             }
             list.add(o);
