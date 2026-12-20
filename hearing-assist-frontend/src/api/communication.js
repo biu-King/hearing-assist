@@ -147,6 +147,26 @@ export async function deleteRecord (recordId) {
 }
 
 /**
+ * F2 一键确认闭环：记录对方对要点的当面确认结果。
+ * @param {number} recordId
+ * @param {'YES'|'NO'|'PARTIAL'} result
+ * @returns {Promise<{id:number, confirmResult:string, confirmedAt:string}>}
+ * @throws {ApiError}
+ */
+export async function confirmRecord (recordId, result) {
+  let data
+  try {
+    ;({ data } = await http.post(`/communication/record/${recordId}/confirm`, { result }))
+  } catch (e) {
+    throw toApiError(e, '确认失败')
+  }
+  if (data.code !== 0) {
+    throw new ApiError(data.msg || '确认失败', { retryable: false, reason: 'BIZ' })
+  }
+  return data.data
+}
+
+/**
  * 把 axios 异常翻译成带 retryable 标记的 ApiError。
  */
 export function toApiError (e, prefix) {

@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -32,6 +33,7 @@ import org.example.support.UserFacingError;
 import java.io.File;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 沟通记录业务控制器。
@@ -260,6 +262,9 @@ public class CommunicationController {
                 o.put("correctionsJson", r.getCorrectionsJson() == null ? "[]" : r.getCorrectionsJson());
                 o.put("hasRaw", r.getRawText() != null && !r.getRawText().isEmpty());
                 o.put("createdAt", r.getCreatedAt() == null ? "" : r.getCreatedAt().toString());
+                // F2：确认结果随列表返回，历史列表才能显示「已确认」徽标
+                o.put("confirmResult", r.getConfirmResult() == null ? "" : r.getConfirmResult());
+                o.put("confirmedAt", r.getConfirmedAt() == null ? "" : r.getConfirmedAt().toString());
                 arr.put(o);
             }
 
@@ -303,6 +308,62 @@ public class CommunicationController {
         } catch (Exception e) {
             log.error("删除沟通记录异常", e);
             return fail(result, UserFacingError.of(e, "删除失败，请稍后重试"));
+        }
+    }
+
+    /**
+     * F2 一键确认闭环：记录「对方对本次要点的当面确认结果」。
+     *
+     * 场景依据：药店、窗口办事时，听障用户把要点给对方看，
+     * 对方点头/摇头/只同意一部分——这个结论过去只停在当场，
+     * 事后复盘时无从查证「上次到底确认了没有」。这里把它落库。
+     *
+     * @param id      沟通记录 ID
+     * @param body    {result: YES|NO|PARTIAL}
+     * @param session 当前会话，记录归属由此确定（不信任前端传的 userId）
+     * @return 成功 {code:0, data:{id, confirmResult, confirmedAt}}
+     */
+    @PostMapping(value = "/record/{id}/confirm", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> confirmRecord(@PathVariable("id") Long id,
+                                                    @RequestBody(required = false) Map<String, Object> body,
+                                                    HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) {
+            return fail(result, "尚未登录，请先登录");
+        }
+        Object raw = body == null ? null : body.get("result");
+        String confirm = raw == null ? "" : String.valueOf(raw).trim().toUpperCase();
+        // 只接受三个约定值：前端按钮固定，非法值一律拒绝，避免脏数据进库
+        if (!"YES".equals(confirm) && !"NO".equals(confirm) && !"PARTIAL".equals(confirm)) {
+            return fail(result, "确认结果只能是 YES / NO / PARTIAL");
+        }
+        try {
+            CommunicationRecord record = recordMapper.selectById(id);
+            if (record == null || !uid.equals(record.getUserId())) {
+                return fail(result, "记录不存在");
+            }
+            // 覆盖式更新：对方改主意了（先说「否」后来「是」）应当以最后一次为准
+            record.setConfirmResult(confirm);
+            record.setConfirmedAt(LocalDateTime.now());
+            recordMapper.updateById(record);
+
+            log.info("记录确认结果, userId={}, recordId={}, confirm={}", uid, id, confirm);
+            logService.record(LogService.ACTOR_USER, uid, null, "CONFIRM_RECORD",
+                    "确认要点 recordId=" + id + " result=" + confirm);
+
+            JSONObject data = new JSONObject();
+            data.put("id", id);
+            data.put("confirmResult", record.getConfirmResult());
+            data.put("confirmedAt", record.getConfirmedAt().toString());
+            result.put("code", 0);
+            result.put("msg", "success");
+            result.put("data", data);
+            return ResponseEntity.ok(result);
+
+        } catch (Exception e) {
+            log.error("记录确认结果异常", e);
+            return fail(result, UserFacingError.of(e, "确认失败，请稍后重试"));
         }
     }
 

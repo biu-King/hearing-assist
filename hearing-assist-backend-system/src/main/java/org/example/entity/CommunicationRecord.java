@@ -58,4 +58,17 @@ public class CommunicationRecord {
 
     /** 创建时间 */
     private LocalDateTime createdAt;
+
+    /**
+     * 对方当面确认结果（F2 一键确认闭环）：YES / NO / PARTIAL。
+     *
+     * 为什么单独存一列而不是塞进 summaryJson：
+     *   summaryJson 是模型产物，确认结果是「人给出的答案」，
+     *   两者混在一起后既没法按确认结果筛选，也容易被摘要重写覆盖掉。
+     * NULL 表示尚未确认。
+     */
+    private String confirmResult;
+
+    /** 确认时间（与 confirmResult 同时写入） */
+    private LocalDateTime confirmedAt;
 }

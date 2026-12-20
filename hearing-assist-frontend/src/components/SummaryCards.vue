@@ -26,6 +26,27 @@
       </template>
     </article>
 
+    <!-- F2 一键确认闭环：把手机递给对方，让对方按一下是 / 否 / 部分。
+         放在要点之后而不是藏在详情里——确认这个动作发生在「对方刚看完要点」的那一刻，
+         位置一旦偏远，用户就懒得再翻回去按。 -->
+    <div v-if="recordId" class="confirm" role="group" aria-label="请对方确认要点">
+      <p class="confirm__label">请对方确认</p>
+      <div class="confirm__btns">
+        <button
+          v-for="opt in CONFIRM_OPTIONS"
+          :key="opt.value"
+          class="confirm__btn"
+          :class="`confirm__btn--${opt.value.toLowerCase()}`"
+          :aria-pressed="confirmResult === opt.value"
+          type="button"
+          @click="$emit('confirm', opt.value)"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
+      <p class="confirm__hint" aria-live="polite">{{ confirmHint }}</p>
+    </div>
+
     <!-- 要点提炼：识别完成后才有内容 -->
     <div v-if="summary" class="summary" aria-live="polite">
       <p class="say__sub">要点提炼</p>
@@ -155,10 +176,29 @@ const props = defineProps({
   /** 解析后的结构化摘要对象，未识别时为 null */
   summary: { type: Object, default: null },
   /** 当前场景：回复建议为空时用它取场景现成话术兜底 */
-  scene: { type: String, default: 'daily' }
+  scene: { type: String, default: 'daily' },
+  /** 当前展示的记录 ID；为空时说明还没有可确认的记录，确认条不出现 */
+  recordId: { type: Number, default: null },
+  /** 已经落库的确认结果：YES / NO / PARTIAL，空串表示未确认 */
+  confirmResult: { type: String, default: '' }
 })
 
-defineEmits(['adopt'])
+defineEmits(['adopt', 'confirm'])
+
+/** 三个确认选项：文案短、按钮大，对方一眼就能按 */
+const CONFIRM_OPTIONS = [
+  { value: 'YES', label: '是' },
+  { value: 'NO', label: '否' },
+  { value: 'PARTIAL', label: '部分' }
+]
+
+const CONFIRM_LABEL = { YES: '是', NO: '否', PARTIAL: '部分' }
+
+/** 确认条下方的一行提示：已确认就复述结论，未确认就说明怎么用 */
+const confirmHint = computed(() => {
+  const label = CONFIRM_LABEL[props.confirmResult]
+  return label ? `已记录：对方选了「${label}」` : '对方看完后点一个，结果会存档到历史记录'
+})
 
 /** 正在朗读的回复建议下标；-1 表示没有 */
 const speakingIndex = ref(-1)
@@ -215,6 +255,69 @@ function value (v) {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+/* ============================================================
+   F2 确认条
+   三个按钮等宽铺满：对方是隔着一张桌子看的，
+   按钮不能小到要瞄着点。绿色=是、红色=否、橙色=部分，
+   颜色与文字同时表意，色觉障碍用户靠文字也能选。
+   ============================================================ */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background-color: var(--c-surface-sunken);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+
+  &__label {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--c-text-sub);
+  }
+
+  &__btns {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  &__btn {
+    min-height: 52px;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--c-text);
+    background-color: var(--c-surface);
+    border: 1.5px solid var(--c-border-strong);
+    border-radius: var(--radius-md, 10px);
+    cursor: pointer;
+    transition: transform 0.12s var(--ease-out), border-color 0.16s, background-color 0.16s;
+
+    &:hover {
+      border-color: var(--c-primary);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    /* 已选中的那个按钮高亮：对方按错了能立刻看出来 */
+    &[aria-pressed='true'] {
+      color: #ffffff;
+      border-color: transparent;
+    }
+
+    &--yes[aria-pressed='true'] { background-color: var(--c-success); }
+    &--no[aria-pressed='true'] { background-color: var(--c-danger); }
+    &--partial[aria-pressed='true'] { background-color: var(--c-warn-mark); }
+  }
+
+  &__hint {
+    font-size: 13px;
+    color: var(--c-text-sub);
+  }
 }
 
 /* 前缀图标：蓝色实心底 + 白色描线，形状即语义 */

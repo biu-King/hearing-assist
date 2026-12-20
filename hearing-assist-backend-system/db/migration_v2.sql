@@ -21,6 +21,26 @@ CREATE TABLE IF NOT EXISTS `suggest_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='表达预测反馈日志';
 
 -- ------------------------------------------------------------
+-- F2 一键确认闭环：记录「对方确认结果」
+-- MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，改用 information_schema 判断实现幂等
+-- 回滚：ALTER TABLE `communication_record` DROP COLUMN `confirm_result`, DROP COLUMN `confirmed_at`;
+-- ------------------------------------------------------------
+SET @has_confirm_col := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'communication_record'
+    AND COLUMN_NAME = 'confirm_result'
+);
+SET @ddl_confirm := IF(@has_confirm_col = 0,
+  'ALTER TABLE `communication_record`
+     ADD COLUMN `confirm_result` VARCHAR(8) NULL COMMENT ''对方确认结果：YES/NO/PARTIAL'',
+     ADD COLUMN `confirmed_at` DATETIME NULL COMMENT ''确认时间''',
+  'DO 0');
+PREPARE stmt_confirm FROM @ddl_confirm;
+EXECUTE stmt_confirm;
+DEALLOCATE PREPARE stmt_confirm;
+
+-- ------------------------------------------------------------
 -- F3 紧急沟通卡
 -- 回滚：DROP TABLE IF EXISTS `emergency_card`;
 -- ------------------------------------------------------------

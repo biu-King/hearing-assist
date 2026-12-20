@@ -94,6 +94,12 @@
             <span class="record__time">{{ formatTime(item.createdAt) }}</span>
             <span v-if="isMockItem(item)" class="record__flag record__flag--mock">示例</span>
             <span v-if="hasSummary(item)" class="record__flag">要点</span>
+            <!-- F2：对方当面确认过的记录给一个徽标，扫一眼就知道哪次「问清楚了」 -->
+            <span
+              v-if="item.confirmResult"
+              class="record__flag record__flag--confirm"
+              :class="`record__flag--${String(item.confirmResult).toLowerCase()}`"
+            >{{ confirmLabel(item.confirmResult) }}</span>
           </span>
           <span class="record__text">{{ preview(item) }}</span>
         </button>
@@ -152,6 +158,12 @@ function clearSearch () {
 function hasSummary (item) {
   const parsed = parseSummary(item.summaryJson)
   return !!(parsed && (parsed.summary || parsed.key_request))
+}
+
+/** F2 确认结果 → 徽标文案；未知值返回空串，徽标就不显示 */
+function confirmLabel (result) {
+  const map = { YES: '对方确认', NO: '对方否定', PARTIAL: '部分确认' }
+  return map[String(result || '').toUpperCase()] || ''
 }
 
 /** 取摘要里的概述作为列表摘要，没有则退回原文 */
@@ -468,6 +480,24 @@ function exportRecords () {
     color: var(--c-text-sub);
     background-color: transparent;
     border: 1px solid var(--c-border-strong);
+  }
+
+  /* F2 确认徽标：是=绿、否=红、部分=橙，与主区确认按钮同一套语义色 */
+  &__flag--confirm {
+    &.record__flag--yes {
+      color: var(--c-success);
+      background-color: var(--c-signal-soft);
+    }
+
+    &.record__flag--no {
+      color: var(--c-danger);
+      background-color: var(--c-danger-soft);
+    }
+
+    &.record__flag--partial {
+      color: var(--c-warn);
+      background-color: var(--c-warn-soft);
+    }
   }
 
   &__text {

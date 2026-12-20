@@ -187,7 +187,10 @@
                 :transcript="transcript"
                 :summary="summary"
                 :scene="context.scene"
+                :record-id="activeId"
+                :confirm-result="confirmResult"
                 @adopt="onAdoptReply"
+                @confirm="onConfirmRecord"
               />
               <CorrectionNote
                 :corrections-json="correctionsJson"
@@ -282,6 +285,15 @@
                 >
                   核对清单
                 </button>
+                <button
+                  class="out__tab"
+                  role="tab"
+                  type="button"
+                  :aria-selected="outputTab === 'share'"
+                  @click="outputTab = 'share'"
+                >
+                  分享卡
+                </button>
               </div>
 
               <div v-show="outputTab === 'coach'" role="tabpanel" aria-label="沟通教练">
@@ -297,6 +309,11 @@
 
               <div v-show="outputTab === 'checklist'" role="tabpanel" aria-label="核对清单">
                 <ChecklistPanel :scene="context.scene" :summary="summary" :missed="coachMissed" :history-text="sceneHistoryText" />
+              </div>
+
+              <!-- F4 分享卡：会话要点 + 时间 + 免责声明，一键出图发家人 -->
+              <div v-show="outputTab === 'share'" role="tabpanel" aria-label="分享卡">
+                <ShareCard :conversation-id="conversation.id || null" />
               </div>
             </div>
           </div>
@@ -410,8 +427,9 @@ import AuthPanel from './components/AuthPanel.vue'
 import AccountBar from './components/AccountBar.vue'
 import AdminDashboard from './components/AdminDashboard.vue'
 import SubtitleStage from './components/SubtitleStage.vue'
+import ShareCard from './components/ShareCard.vue'
 import { BRAND } from './data/brand.js'
-import { fetchHistory, deleteRecord } from './api/communication.js'
+import { fetchHistory, deleteRecord, confirmRecord } from './api/communication.js'
 import { fetchProfile, logout as apiLogout } from './api/auth.js'
 import { toUserMessage } from './utils/safeMessage.js'
 import ToastHost from './components/ToastHost.vue'
@@ -453,6 +471,8 @@ const recState = ref('idle')
 const summary = ref(null)
 /** 当前高亮的记录ID */
 const activeId = ref(null)
+/** 当前记录的对方确认结果（F2）：YES / NO / PARTIAL，空串表示未确认 */
+const confirmResult = ref('')
 
 const historyItems = ref([])
 const historyLoading = ref(false)
@@ -998,6 +1018,7 @@ function resetDisplay () {
   transcript.value = ''
   summary.value = null
   activeId.value = null
+  confirmResult.value = ''
 }
 
 function cacheUser (u) {
@@ -1032,6 +1053,8 @@ async function onSuccess (data) {
   transcript.value = data.transcript || ''
   summary.value = parseSummary(data.summaryJson)
   activeId.value = data.recordId ?? null
+  // 新一轮识别出来的记录尚未确认，先清空上一轮的确认状态
+  confirmResult.value = ''
   // M2/M3：保存纠错记录与脱敏提示，供 CorrectionNote 展示
   correctionsJson.value = data.correctionsJson || '[]'
   maskedTypes.value = Array.isArray(data.maskedTypes) ? data.maskedTypes : []
@@ -1068,6 +1091,31 @@ function onSelectHistory (item) {
   transcript.value = item.transcript || ''
   summary.value = parseSummary(item.summaryJson)
   activeId.value = item.id
+  // F2：回显该条已存档的确认结果；老记录没有该字段，按「未确认」处理
+  confirmResult.value = item.confirmResult || ''
+}
+
+/**
+ * F2 一键确认闭环：把对方的「是 / 否 / 部分」写回这条记录。
+ * 先更新界面再等接口——对方按下去必须立刻有反馈，
+ * 失败时回滚并在 Toast 里说明，避免界面上显示了一个没存进去的结论。
+ */
+async function onConfirmRecord (result) {
+  const id = activeId.value
+  if (!id) return
+  const prev = confirmResult.value
+  confirmResult.value = result
+  try {
+    const data = await confirmRecord(id, result)
+    confirmResult.value = (data && data.confirmResult) || result
+    // 列表里的徽标同步，避免主区和历史列表两处不一致
+    const item = historyItems.value.find((it) => it.id === id)
+    if (item) item.confirmResult = confirmResult.value
+    toastSuccess('已记录对方的确认结果')
+  } catch (e) {
+    confirmResult.value = prev
+    toastError(toUserMessage(e.message, '确认失败，请重试'))
+  }
 }
 
 /** 「采用」某条回复建议：写进「我说给对方听」，并滚动聚焦到那里 */

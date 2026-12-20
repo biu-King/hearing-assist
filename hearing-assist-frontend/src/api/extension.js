@@ -139,6 +139,18 @@ export function saveEmergencyCard (contentJson) {
   return request('post', '/ext/emergency-card', { contentJson })
 }
 
+/**
+ * F4 沟通结果分享卡：取会话要点纯文本，前端再画成图片。
+ * @param {number} conversationId
+ * @returns {Promise<{conversationId:number, text:string}>}
+ */
+export function fetchShareCard (conversationId) {
+  return http.get(`/ext/conversation/${conversationId}/share-card`).then((r) => {
+    if (r.data.code !== 0) throw new Error(r.data.msg)
+    return r.data.data
+  })
+}
+
 // ==================== M2 词库 ====================
 
 export function listTerms () {

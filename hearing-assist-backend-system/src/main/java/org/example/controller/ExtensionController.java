@@ -121,6 +121,8 @@ public class ExtensionController {
             o.put("correctionsJson", r.getCorrectionsJson() == null ? "[]" : r.getCorrectionsJson());
             o.put("hasRaw", r.getRawText() != null && !r.getRawText().isEmpty());
             o.put("createdAt", r.getCreatedAt() == null ? "" : r.getCreatedAt().toString());
+            // F2：回放面板也要能显示「对方已确认」
+            o.put("confirmResult", r.getConfirmResult() == null ? "" : r.getConfirmResult());
             arr.put(o);
         }
         return ok(result, arr);
@@ -518,6 +520,122 @@ public class ExtensionController {
     }
 
     // ==================== 内部工具 ====================
+
+    /**
+     * F4 沟通结果分享卡：把「这次谈了什么、确认了什么、还差什么」压成一段纯文本。
+     *
+     * 为什么由后端出文本、由前端 canvas 出图：
+     *   文本要复用会话摘要（模型不可用时用规则拼接兜底），这层数据在后端；
+     *   出图是纯展示，放前端可以做到「不上传、不新增依赖、离线也能存图」。
+     *
+     * @return {code:0, data:{conversationId, text}}
+     */
+    @GetMapping(value = "/conversation/{id}/share-card", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> shareCard(@PathVariable("id") Long id, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        Conversation conv = conversationService.getById(id);
+        if (conv == null || !uid.equals(conv.getUserId())) return fail(result, "会话不存在");
+        List<CommunicationRecord> records = conversationService.listRecords(id, null);
+
+        JSONObject data = new JSONObject();
+        data.put("conversationId", id);
+        data.put("text", buildShareText(conv, records));
+        return ok(result, data);
+    }
+
+    /**
+     * 拼分享卡正文。
+     *
+     * 优先用会话级三段式摘要（process/conclusions/pending）；
+     * 会话还没结束时摘要为空，或摘要处于降级状态时，
+     * 退回到各轮要点里的 key_request / todos 规则拼接——
+     * 分享卡是「发给家人看」的，宁可用粗糙的规则结果，也不能给一张空卡。
+     */
+    private String buildShareText(Conversation conv, List<CommunicationRecord> records) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【沟通要点分享】\n");
+        String when = conv.getStartedAt() == null ? "" : conv.getStartedAt().toString().replace('T', ' ');
+        if (when.length() > 16) when = when.substring(0, 16);
+        sb.append("时间：").append(when.isEmpty() ? "—" : when);
+        sb.append("　场景：").append(sceneLabel(conv.getScene()));
+        sb.append("\n轮次：").append(conv.getTurnCount() == null ? 0 : conv.getTurnCount()).append(" 轮\n");
+
+        boolean filled = false;
+        String summary = conv.getSummary();
+        if (summary != null && !summary.isBlank()) {
+            try {
+                JSONObject s = new JSONObject(summary);
+                if (!s.optBoolean("_empty", false)) {
+                    String process = s.optString("process", "");
+                    if (!process.isBlank()) {
+                        sb.append("\n■ 沟通经过\n").append(process).append("\n");
+                    }
+                    JSONArray conclusions = s.optJSONArray("conclusions");
+                    if (conclusions != null && conclusions.length() > 0) {
+                        sb.append("\n■ 达成的结论\n");
+                        for (int i = 0; i < conclusions.length(); i++) {
+                            sb.append("· ").append(conclusions.optString(i)).append("\n");
+                        }
+                    }
+                    JSONArray pending = s.optJSONArray("pending");
+                    if (pending != null && pending.length() > 0) {
+                        sb.append("\n■ 还需要办的事\n");
+                        for (int i = 0; i < pending.length(); i++) {
+                            sb.append("· ").append(pending.optString(i)).append("\n");
+                        }
+                    }
+                    filled = !process.isBlank()
+                            || (conclusions != null && conclusions.length() > 0)
+                            || (pending != null && pending.length() > 0);
+                }
+            } catch (Exception ignored) {
+                // 摘要格式异常时直接走下面的规则兜底
+            }
+        }
+
+        if (!filled) {
+            StringBuilder requests = new StringBuilder();
+            StringBuilder todos = new StringBuilder();
+            for (CommunicationRecord r : records) {
+                if (r.getSummaryJson() == null || r.getSummaryJson().isBlank()) continue;
+                try {
+                    JSONObject s = new JSONObject(r.getSummaryJson());
+                    String req = s.optString("key_request", "");
+                    if (!req.isBlank()) requests.append("· ").append(req).append("\n");
+                    JSONArray t = s.optJSONArray("todos");
+                    if (t != null) {
+                        for (int i = 0; i < t.length(); i++) {
+                            String item = t.optString(i, "");
+                            if (!item.isBlank()) todos.append("· ").append(item).append("\n");
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // 单轮摘要异常不影响整张卡
+                }
+            }
+            if (requests.length() > 0) sb.append("\n■ 对方诉求\n").append(requests);
+            if (todos.length() > 0) sb.append("\n■ 需要办的事\n").append(todos);
+        }
+
+        sb.append("\n————\n");
+        sb.append("本卡由「听障辅助沟通工具」根据语音识别与自动整理生成，")
+                .append("可能存在误差，具体以对方当面说明或书面材料为准。\n");
+        return sb.toString();
+    }
+
+    /** 场景 key → 中文名，分享卡上的场景要能直接读 */
+    private String sceneLabel(String scene) {
+        if (scene == null) return "日常沟通";
+        switch (scene) {
+            case "medical": return "医院问诊";
+            case "shopping": return "药店 / 购物";
+            case "transport": return "交通出行";
+            case "government": return "政务窗口";
+            default: return "日常沟通";
+        }
+    }
 
     private JSONObject toConversation(Conversation c) {
         JSONObject o = new JSONObject();
