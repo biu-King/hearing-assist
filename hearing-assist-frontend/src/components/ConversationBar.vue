@@ -21,7 +21,8 @@
                「· 第 N 轮」自相矛盾，改成如实说明缺的是主题。 -->
           {{ conv.title || (conv.turnCount ? '本次沟通尚未生成主题' : '还没有内容，开始录音后会自动生成主题') }}
           <span v-if="conv.turnCount" class="conv__turns">· 第 {{ conv.turnCount }} 轮</span>
-          <span v-if="durationText" class="conv__duration">· 用时 {{ durationText }}</span>
+          <!-- V4.4：0 轮次的旧会话没有真实沟通过程，不展示「用时」（历史时长会造成噪音） -->
+          <span v-if="conv.turnCount && durationText" class="conv__duration">· 用时 {{ durationText }}</span>
         </p>
       </div>
     </div>

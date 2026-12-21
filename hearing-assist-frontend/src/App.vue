@@ -167,26 +167,107 @@
           </button>
         </p>
 
-        <!-- 本次沟通会话条（M1）：轮次、结束、会话级摘要 -->
-        <ConversationBar
-          v-if="!isStage"
-          :conv="conversation"
-          :busy="closingConv"
-          @close="onCloseConversation"
-          @new="onNewConversation"
-        />
+        <!-- V4.4 一体化上下文条：会话状态 + 场景/语种收进同一块表面，减少孤立卡片 -->
+        <div v-if="!isStage" class="context-strip">
+          <!-- 本次沟通会话条（M1）：轮次、结束、会话级摘要 -->
+          <ConversationBar
+            :conv="conversation"
+            :busy="closingConv"
+            @close="onCloseConversation"
+            @new="onNewConversation"
+          />
 
-        <!-- 场景与语种（M1/M4）。服务与技术细节不在主界面呈现，统一收敛到使用声明。 -->
-        <ContextBar
-          v-if="!isStage"
-          v-model="context"
-          @update:modelValue="onContextChange"
-        />
+          <!-- 场景与语种（M1/M4）。服务与技术细节不在主界面呈现，统一收敛到使用声明。 -->
+          <ContextBar
+            v-model="context"
+            @update:modelValue="onContextChange"
+          />
+        </div>
+
+        <!-- V4.4 一级任务切换：听 / 说 / 学 三个专注工作区。
+             桌面端默认保留左听右说双栏，右侧「专注当前栏」可收敛为单栏；
+             手机/平板由 taskMode 互斥显示对应栏，底部五槽任务栏是同一状态的镜像入口。 -->
+        <div v-if="!isStage" ref="taskBarEl" class="task-bar">
+          <div class="task-switch" role="tablist" aria-label="选择要使用的功能">
+            <button
+              type="button"
+              role="tab"
+              class="task-switch__btn"
+              :class="{ 'is-active': taskMode === 'listen' }"
+              :aria-selected="taskMode === 'listen' ? 'true' : 'false'"
+              data-task="listen"
+              @click="switchTask('listen')"
+            >
+              <svg class="task-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 13.5a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <rect x="3" y="13" width="4" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <rect x="17" y="13" width="4" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              </svg>
+              <span class="task-switch__label task-switch__label--full">听对方说</span>
+              <span class="task-switch__label task-switch__label--short">听</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="task-switch__btn"
+              :class="{ 'is-active': taskMode === 'speak' }"
+              :aria-selected="taskMode === 'speak' ? 'true' : 'false'"
+              data-task="speak"
+              @click="switchTask('speak')"
+            >
+              <svg class="task-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6.5h16v9.2H9.2L5 19v-3.3H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M8 10h8M8 12.6h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+              <span class="task-switch__label task-switch__label--full">我说给对方听</span>
+              <span class="task-switch__label task-switch__label--short">说</span>
+            </button>
+            <!-- 保留 out__tab--study 钩子类：V4.3 学习护航回归据此定位并读取 aria-selected -->
+            <button
+              type="button"
+              role="tab"
+              class="task-switch__btn task-switch__btn--study out__tab out__tab--study"
+              :class="{ 'is-active': taskMode === 'study' }"
+              :aria-selected="taskMode === 'study' ? 'true' : 'false'"
+              data-task="study"
+              @click="switchTask('study')"
+            >
+              <svg class="task-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5.5 12 3l9 2.5-9 2.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M7 7.2V12c0 1.4 2.2 2.6 5 2.6s5-1.2 5-2.6V7.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <path d="M21 5.6v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span class="task-switch__label task-switch__label--full">学习护航</span>
+              <span class="task-switch__label task-switch__label--short">学</span>
+            </button>
+          </div>
+          <!-- 桌面专属：把当前任务栏放大为单栏专注视图；窄屏任务本身已互斥，不需要此开关 -->
+          <button
+            type="button"
+            class="lane-focus-toggle"
+            :aria-pressed="laneFocus ? 'true' : 'false'"
+            @click="laneFocus = !laneFocus"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>{{ laneFocus ? '退出专注' : '专注当前栏' }}</span>
+          </button>
+        </div>
 
         <!-- 主工作台：读与写分区。
              左栏是「对方说的话」（读），右栏是「我要说的话与沟通产物」（写），
-             与现实中的沟通场景一致：一边听，一边准备回应。 -->
-        <main v-if="!isStage" class="work">
+             与现实中的沟通场景一致：一边听，一边准备回应。
+             V4.4：work--task-* 驱动窄屏任务互斥；work--focus 驱动桌面单栏专注；
+             work--recording 驱动录音中无关栏弱化。 -->
+        <main
+          v-if="!isStage"
+          class="work"
+          :class="[
+            `work--task-${taskMode}`,
+            { 'work--focus': laneFocus, 'work--recording': recState === 'recording' }
+          ]"
+        >
           <!-- 核心对话区：桌面端主区（60%） -->
           <div class="work__core">
             <div ref="summaryEl" v-reveal class="panel panel--say zone zone--say">
@@ -321,16 +402,8 @@
                 >
                   电话护航
                 </button>
-                <!-- 听障学生学习增效王牌：课堂转写→结构化笔记/作业卡/复习卡/提问话术 -->
-                <button
-                  class="out__tab out__tab--study"
-                  role="tab"
-                  type="button"
-                  :aria-selected="outputTab === 'study'"
-                  @click="outputTab = 'study'"
-                >
-                  学习护航
-                </button>
+                <!-- V4.4：「学习护航」已升级为一级任务，按钮移至顶部 .task-switch
+                     （保留 out__tab--study 类与 aria-selected 钩子）。 -->
               </div>
 
               <div v-show="outputTab === 'coach'" role="tabpanel" aria-label="沟通教练">
@@ -358,56 +431,114 @@
                 <CallEscortPanel />
               </div>
 
-              <!-- 学习护航：课堂/网课转写结构化为笔记、作业卡、复习卡与提问话术 -->
-              <div v-show="outputTab === 'study'" role="tabpanel" aria-label="课堂学习护航">
-                <StudyPanel />
-              </div>
             </div>
           </div>
         </main>
+
+        <!-- V4.4 学习护航独立工作区：从「会话产物」页签升级为一级任务。
+             用 v-show 而非 v-if 切换，保留笔记生成结果与组件内状态；
+             顶部任务切换按钮保留 out__tab--study 钩子类供回归脚本定位。 -->
+        <section
+          v-if="!isStage"
+          v-show="taskMode === 'study'"
+          class="study-workspace"
+          aria-label="课堂学习护航"
+        >
+          <StudyPanel />
+        </section>
 
         <footer v-if="!isStage" class="app-footer">
           <span>本工具仅用于辅助沟通，识别结果可能存在误差，请以对方原话为准。</span>
         </footer>
 
-        <!-- 手机端底部常驻操作条：顶栏滚出视野后，录音与历史仍一键可达。
-             桌面端不显示（顶栏已有常驻入口），大屏版与抽屉打开时也不显示。 -->
-        <nav v-if="!isStage && !drawerMode" class="mobar" aria-label="快捷操作">
+        <!-- 手机端底部五槽任务栏（V4.4）：听 / 说 / 中央录音 / 学 / 工具。
+             与顶部 .task-switch 共享 taskMode；中央录音键先切到「听」再直达录音面板。
+             桌面端不显示；抽屉打开时隐藏（抽屉内有完整工具菜单）。 -->
+        <nav v-if="!isStage && !drawerMode" class="mobar mobar--tasks" aria-label="任务切换与快捷操作">
           <button
-            class="mobar__btn mobar__btn--sos"
             type="button"
-            aria-label="打开紧急沟通卡"
-            @click="emergencyOpen = true"
+            class="mobar__tab"
+            :class="{ 'is-active': taskMode === 'listen' }"
+            :aria-current="taskMode === 'listen' ? 'page' : undefined"
+            data-task="listen"
+            @click="switchTask('listen')"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3.4 21.4 20H2.6L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
-              <path d="M12 10v4.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              <circle cx="12" cy="17.1" r="1.15" fill="currentColor" stroke="none" />
+              <path d="M4 13.5a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              <rect x="3" y="13" width="4" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <rect x="17" y="13" width="4" height="6.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
             </svg>
-            紧急
+            <span>听</span>
           </button>
           <button
-            class="mobar__btn mobar__btn--main"
+            type="button"
+            class="mobar__tab"
+            :class="{ 'is-active': taskMode === 'speak' }"
+            :aria-current="taskMode === 'speak' ? 'page' : undefined"
+            data-task="speak"
+            @click="switchTask('speak')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.5h16v9.2H9.2L5 19v-3.3H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              <path d="M8 10h8M8 12.6h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>说</span>
+          </button>
+          <button
+            class="mobar__btn mobar__btn--main mobar__record"
             type="button"
             :disabled="consent !== 'agreed' || mustChangePassword || recState === 'processing'"
             :aria-label="recordTitle"
-            @click="jumpToRecord"
+            @click="onFabRecord"
           >
             <SoundWave v-if="recState === 'recording'" :bars-count="5" size="xs" />
             <svg v-else viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="3" width="6" height="11" rx="3" />
               <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             </svg>
-            {{ recState === 'recording' ? '录音中' : recState === 'processing' ? '识别中' : '录音' }}
+            <span class="mobar__record-label">{{ recState === 'recording' ? '录音中' : recState === 'processing' ? '识别中' : '录音' }}</span>
           </button>
-          <button class="mobar__btn" type="button" @click="openDrawer('history', $event)">
+          <button
+            type="button"
+            class="mobar__tab"
+            :class="{ 'is-active': taskMode === 'study' }"
+            :aria-current="taskMode === 'study' ? 'page' : undefined"
+            data-task="study"
+            @click="switchTask('study')"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-              <path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M3 5.5 12 3l9 2.5-9 2.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              <path d="M7 7.2V12c0 1.4 2.2 2.6 5 2.6s5-1.2 5-2.6V7.2" fill="none" stroke="currentColor" stroke-width="1.8" />
             </svg>
-            历史
+            <span>学</span>
+          </button>
+          <button type="button" class="mobar__tab mobar__tab--tools" @click="openDrawer('tools', $event)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+            <span>工具</span>
           </button>
         </nav>
+
+        <!-- 紧急求助常驻红色 FAB（V4.4 独立于五槽栏，任何任务下一键可达）。
+             保留 mobar__btn--sos 钩子类，审计脚本据此测量触控尺寸；
+             抽屉打开时由工具菜单内的红色紧急入口承接。 -->
+        <button
+          v-if="!isStage"
+          type="button"
+          class="mobar__sos-fab mobar__btn--sos"
+          aria-label="打开紧急沟通卡"
+          @click="emergencyOpen = true"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3.4 21.4 20H2.6L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+            <path d="M12 10v4.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <circle cx="12" cy="17.1" r="1.15" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
 
         <!-- 全高抽屉：场景剧本 / 我的词库 / 历史记录共用一套容器。
              顶栏点哪个就显示哪个，避免维护三套几乎一样的浮层。
@@ -440,6 +571,15 @@
                    这里让三个板块在抽屉内直接互切。 -->
               <nav class="drawer__tabs" role="tablist" aria-label="面板内容">
                 <button
+                  class="drawer__tab"
+                  role="tab"
+                  type="button"
+                  :aria-selected="drawerMode === 'tools'"
+                  @click="drawerMode = 'tools'"
+                >
+                  全部工具
+                </button>
+                <button
                   v-for="tab in DRAWER_TABS"
                   :key="tab.key"
                   class="drawer__tab"
@@ -452,15 +592,102 @@
                 </button>
               </nav>
 
+              <!-- V4.4 工具箱菜单：剧本/词库/历史 + 电话护航/求助短语/紧急求助统一收口。
+                   手机底部「工具」槽打开的就是这一页。 -->
+              <div v-if="drawerMode === 'tools'" class="tools-menu" role="menu" aria-label="工具箱">
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('playbook')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 5.6A2.6 2.6 0 0 1 6.6 3H20v14.6H6.6A2.6 2.6 0 0 0 4 20.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                      <path d="M4 20.2A2.6 2.6 0 0 1 6.6 17.6H20V21H6.6A2.6 2.6 0 0 1 4 18.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>场景剧本</strong>
+                    <small>就医、购物、出行等场景的现成话术</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('terms')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M5 5h14M5 10h14M5 15h9M5 19h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>我的词库</strong>
+                    <small>专业术语、常用句与自定义说法</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('history')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                      <path d="M12 7.6V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>历史记录</strong>
+                    <small>回看历次沟通、回放与 AI 建议</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('escort')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M6.6 3.5h3l1.4 4-2 1.5a12.2 12.2 0 0 0 5.5 5.5l1.5-2 4 1.4v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.6 5.7 2 2 0 0 1 6.6 3.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>电话护航</strong>
+                    <small>拨打前预演、通话中协助、挂机后整理</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('quickhelp')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 6.5h16v9.2H9.2L5 19v-3.3H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                      <path d="M9.2 10.2a2.8 2.8 0 1 1 3.8 2.6c-.7.3-1 .8-1 1.5M12 16.8h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>求助短语</strong>
+                    <small>大字展示常用求助句，一键朗读</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item tools-menu__item--danger" role="menuitem" @click="openToolsItem('emergency')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12 3.4 21.4 20H2.6L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+                      <path d="M12 10v4.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                      <circle cx="12" cy="17.1" r="1.15" fill="currentColor" stroke="none" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>紧急求助</strong>
+                    <small>全屏紧急沟通卡、短信报警与无声求助</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+              </div>
+
               <PlaybookPanel
-                v-if="drawerMode === 'playbook'"
+                v-else-if="drawerMode === 'playbook'"
                 :scene="context.scene"
                 :history-text="sceneHistoryText"
                 @adopt="onAdoptFromDrawer"
               />
               <TermManager v-else-if="drawerMode === 'terms'" />
               <HistoryList
-                v-else
+                v-else-if="drawerMode === 'history'"
                 :items="historyItems"
                 :loading="historyLoading"
                 :active-id="activeId"
@@ -638,6 +865,24 @@ const drawerTriggerEl = ref(null)
 /** 应用根容器：抽屉打开时用它把背景内容设为 inert */
 const appEl = ref(null)
 
+/* ===================== V4.4 专注工作台：任务模式状态 ===================== */
+/**
+ * 一级任务模式：listen(听对方说) | speak(我说给对方听) | study(学习护航)。
+ * 手机/平板据此互斥显示工作区；桌面 ≥1024 默认保留左听右说双栏，
+ * 另由 laneFocus 控制「专注当前栏」单栏模式。
+ * 注意：focusMode 命名已被「大字模式」占用，桌面栏专注状态特意命名为 laneFocus。
+ */
+const TASK_MODE_KEY = 'ha_task_v1'
+const TASK_MODES = ['listen', 'speak', 'study']
+const taskMode = ref('listen')
+/** 桌面端「专注当前栏」开关（仅 ≥1024 生效，不持久化） */
+const laneFocus = ref(false)
+/** 当前是否处于桌面双栏视口（matchMedia 实时驱动） */
+const isDesktop = ref(false)
+let desktopMq = null
+/** 任务切换条根元素：手机底部任务栏切换后平滑回到任务条位置 */
+const taskBarEl = ref(null)
+
 /** 抽屉内可聚焦元素的选择器 */
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -708,7 +953,7 @@ const DRAWER_TABS = [
 
 const DRAWER_TITLES = Object.fromEntries(DRAWER_TABS.map((t) => [t.key, t.label]))
 
-const drawerTitle = computed(() => DRAWER_TITLES[drawerMode.value] || '')
+const drawerTitle = computed(() => (drawerMode.value === 'tools' ? '工具箱' : DRAWER_TITLES[drawerMode.value] || ''))
 
 /** 打开抽屉并把焦点移入 */
 async function openDrawer (mode, event) {
@@ -726,6 +971,73 @@ function closeDrawer () {
   // 先解锁背景，触发按钮才能重新获得焦点
   setBackgroundInert(false)
   nextTick(() => drawerTriggerEl.value?.focus())
+}
+
+/* ===================== V4.4 任务切换 / 工具菜单动作 ===================== */
+
+/** 读取上次使用的任务模式（非法值或隐私模式异常时安全回退 listen） */
+function restoreTaskMode () {
+  try {
+    const saved = localStorage.getItem(TASK_MODE_KEY)
+    if (TASK_MODES.includes(saved)) taskMode.value = saved
+  } catch (e) { /* localStorage 不可用时保持默认 listen */ }
+}
+
+/**
+ * 切换一级任务。
+ * @param {'listen'|'speak'|'study'} task 目标任务
+ * @param {{ scroll?: boolean }} [opts] scroll=false 时不回滚（供录音 FAB 衔接自身滚动）
+ */
+function switchTask (task, opts = {}) {
+  if (!TASK_MODES.includes(task)) return
+  taskMode.value = task
+  try { localStorage.setItem(TASK_MODE_KEY, task) } catch (e) { /* 持久化失败不影响使用 */ }
+  // 手机/平板工作区是互斥单栏：从旧任务深处切到新任务时，平滑回到工作区顶部，
+  // 避免停在新任务的中段位置。手机端顶部任务条隐藏，锚点取实际可见的工作区。
+  // 桌面双栏不滚动。
+  if (opts.scroll !== false && !isDesktop.value) {
+    nextTick(() => {
+      const root = appEl.value
+      const target = taskMode.value === 'study'
+        ? root?.querySelector('.study-workspace')
+        : root?.querySelector('.work')
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+}
+
+/** 手机底部中央录音键：先确保处于「听」任务（录音面板所在栏），再走既有滚动+聚焦 */
+function onFabRecord () {
+  switchTask('listen', { scroll: false })
+  jumpToRecord()
+}
+
+/**
+ * 工具抽屉菜单动作：
+ * playbook/terms/history 在抽屉内切页；
+ * escort 关抽屉后进入「说」任务并激活电话护航页签；
+ * quickhelp/emergency 关抽屉后打开对应全局浮层。
+ */
+function openToolsItem (key) {
+  if (key === 'playbook' || key === 'terms' || key === 'history') {
+    drawerMode.value = key
+    return
+  }
+  closeDrawer()
+  if (key === 'escort') {
+    switchTask('speak', { scroll: false })
+    outputTab.value = 'escort'
+  } else if (key === 'quickhelp') {
+    quickHelpOpen.value = true
+  } else if (key === 'emergency') {
+    emergencyOpen.value = true
+  }
+}
+
+/** matchMedia 变化：同步桌面标志；缩回窄屏时退出桌面专注态，避免残留单列 */
+function onDesktopMqChange (event) {
+  isDesktop.value = !!event.matches
+  if (!isDesktop.value) laneFocus.value = false
 }
 
 /** 抽屉里选中一条记录：回显后收起抽屉，直接看到结果 */
@@ -882,7 +1194,8 @@ const canSendToStudy = computed(() => {
 
 /**
  * 学习护航二期入口：把沟通回放里的整段转写合并后经 studyHandoff 交给 StudyPanel，
- * 同时切到右栏「学习护航」tab。不自动发请求——课堂稿可能需要先改标题/删闲聊。
+ * 同时切换到一级「学习护航」工作区（V4.4 前为右栏 tab）。
+ * 不自动发请求——课堂稿可能需要先改标题/删闲聊。
  */
 function sendSessionToStudy () {
   const fromRecords = sessionRecords.value
@@ -895,7 +1208,7 @@ function sendSessionToStudy () {
     toastWarn('还没有足够的转写内容（至少 20 字），可以先录一段音，或在学习护航里直接粘贴课堂稿')
     return
   }
-  outputTab.value = 'study'
+  switchTask('study', { scroll: false })
   toastSuccess('已把转写送入「学习护航」，确认内容后点击「生成课堂笔记」')
 }
 
@@ -913,15 +1226,25 @@ onMounted(() => {
   restoreViewMode()
   restoreContext()
   restoreFocusMode()
+  restoreTaskMode()
   bootstrap()
   window.addEventListener('keydown', onDrawerKeydown)
   window.addEventListener('resize', updateSideSticky)
+  // V4.4：桌面双栏断点用 matchMedia 实时跟踪（旋转/拖拽窗口都能正确退出专注态）
+  if (typeof window.matchMedia === 'function') {
+    desktopMq = window.matchMedia('(min-width: 1024px)')
+    isDesktop.value = desktopMq.matches
+    desktopMq.addEventListener('change', onDesktopMqChange)
+  } else {
+    isDesktop.value = window.innerWidth >= 1024
+  }
   nextTick(updateSideSticky)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onDrawerKeydown)
   window.removeEventListener('resize', updateSideSticky)
+  if (desktopMq) desktopMq.removeEventListener('change', onDesktopMqChange)
 })
 
 /** 右栏是否吸顶（桌面双栏启用） */
@@ -2374,5 +2697,554 @@ function parseSummary (json) {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     animation-name: drawerInBottom;
   }
+}
+
+/* ============================================================
+   V4.4 专注工作台 + 一体化视觉
+   1. 上下文条单一表面  2. 听/说/学任务切换  3. 双栏一体化表面
+   4. 桌面专注与录音弱化 5. 手机五槽底栏 + SOS FAB 6. 工具箱菜单
+   ============================================================ */
+
+/* 整体节奏收紧：区块间距由 26 收到 20，配合卡片内分区留白 */
+.app {
+  gap: 20px;
+}
+
+/* ---------- 1. 一体化上下文条：会话状态 + 场景/语种 ---------- */
+.context-strip {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+.context-strip :deep(.conv) {
+  margin: 0;
+  padding: 13px 20px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.context-strip :deep(.ctx) {
+  padding: 10px 20px 13px;
+  border-top: 1px solid var(--c-border);
+  border-bottom: 0;
+}
+
+/* ---------- 2. 一级任务切换条 ---------- */
+.task-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.task-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  max-width: 100%;
+  background-color: var(--c-surface-sunken);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-pill);
+}
+
+.task-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--c-text-sub);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.task-switch__btn .task-switch__icon {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.task-switch__btn.is-active {
+  color: #ffffff;
+  background-color: var(--c-primary-btn);
+  box-shadow: 0 2px 8px rgba(22, 87, 224, 0.28);
+}
+
+.task-switch__btn:not(.is-active):hover {
+  color: var(--c-text);
+  background-color: rgba(255, 255, 255, 0.78);
+}
+
+.task-switch__btn:focus-visible,
+.lane-focus-toggle:focus-visible {
+  outline: 3px solid rgba(22, 87, 224, 0.35);
+  outline-offset: 2px;
+}
+
+.task-switch__label--short {
+  display: none;
+}
+
+/* 学习按钮同时挂着旧版 .out__tab 钩子类（回归脚本依赖），
+   在这里复位其独立卡片外观，视觉完全交给 .task-switch__btn。 */
+.task-switch__btn.out__tab,
+.task-switch__btn.out__tab[aria-selected='true'] {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--c-text-sub);
+  background: transparent;
+  box-shadow: none;
+}
+
+.task-switch__btn.out__tab.is-active,
+.task-switch__btn.out__tab[aria-selected='true'].is-active {
+  color: #ffffff;
+  background-color: var(--c-primary-btn);
+  box-shadow: 0 2px 8px rgba(22, 87, 224, 0.28);
+}
+
+/* 桌面专属「专注当前栏」开关 */
+.lane-focus-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--c-text-sub);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.lane-focus-toggle svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.lane-focus-toggle:hover {
+  color: var(--c-text);
+  border-color: var(--c-primary);
+}
+
+.lane-focus-toggle[aria-pressed='true'] {
+  color: var(--c-primary-dark);
+  background-color: var(--c-primary-soft);
+  border-color: #b9cdfb;
+}
+
+/* ---------- 3. 双栏一体化表面：列即整张卡片，面板在卡内用发丝线分区 ---------- */
+.work {
+  gap: 18px;
+}
+
+.work__core,
+.work__side {
+  gap: 0;
+  min-width: 0;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+/* 中缝竖线与 padding 由「两张独立卡片 + gap」取代 */
+.work__side {
+  padding-left: 0;
+  border-left: 1px solid var(--c-border);
+}
+
+.work__core > .panel,
+.work__side > .panel {
+  padding: 18px 22px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.work__core > .panel + .panel,
+.work__side > .panel + .panel {
+  border-top: 1px solid var(--c-border);
+}
+
+/* 去掉面板顶部彩色标识条：一体化后用标题层级与发丝分区即可，避免颜色碎片 */
+.work .zone::before {
+  display: none;
+}
+
+/* 学习护航独立工作区：StudyPanel 自身透明，由本区提供统一表面 */
+.study-workspace {
+  min-width: 0;
+  padding: 20px 24px 22px;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ---------- 4. 任务互斥（≤1023）与桌面专注 / 录音弱化（≥1024） ---------- */
+@media (max-width: 1023px) {
+  /* 平板与手机：工作区降为单栏，由任务模式决定显示哪一栏 */
+  .work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .work--task-listen .work__side,
+  .work--task-speak .work__core {
+    display: none;
+  }
+
+  /* 窄屏没有双栏，桌面专注开关无意义 */
+  .lane-focus-toggle {
+    display: none;
+  }
+}
+
+/* 学习任务在所有视口都是完整独立工作区：隐藏听/说双栏 */
+.work.work--task-study {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* 桌面专注：只保留当前任务对应的一栏并占满宽度 */
+  .work--focus.work--task-listen,
+  .work--focus.work--task-speak {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .work--focus.work--task-listen .work__side,
+  .work--focus.work--task-speak .work__core {
+    display: none;
+  }
+
+  /* 录音中：无关栏轻微弱化（不禁用，仍可查看/点击），让注意力落在录音上 */
+  .work--recording.work--task-listen .work__side,
+  .work--recording.work--task-speak .work__core {
+    opacity: 0.5;
+    transition: opacity 0.3s ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work--recording .work__side,
+  .work--recording .work__core,
+  .task-switch__btn,
+  .lane-focus-toggle,
+  .tools-menu__item {
+    transition: none;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ---------- 5. 工具箱菜单（抽屉内，全断点） ---------- */
+.tools-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tools-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  font-family: inherit;
+  text-align: left;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.tools-menu__item:hover {
+  background-color: var(--c-surface-sunken);
+  border-color: var(--c-border-strong);
+}
+
+.tools-menu__item:active {
+  transform: scale(0.996);
+}
+
+.tools-menu__item:focus-visible {
+  outline: 3px solid rgba(22, 87, 224, 0.3);
+  outline-offset: 2px;
+}
+
+.tools-menu__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  color: var(--c-primary-dark);
+  background-color: var(--c-primary-soft);
+}
+
+.tools-menu__icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tools-menu__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tools-menu__text strong {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.tools-menu__text small {
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--c-text-sub);
+}
+
+.tools-menu__arrow {
+  flex: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--c-text-sub);
+}
+
+.tools-menu__item--danger .tools-menu__icon {
+  color: #ffffff;
+  background-color: #b42318;
+}
+
+.tools-menu__item--danger .tools-menu__text strong {
+  color: #b42318;
+}
+
+/* ============================================================
+   手机端（≤767px）：顶部任务条让位给底部五槽栏
+   ============================================================ */
+@media (max-width: 767px) {
+  .app {
+    gap: 16px;
+    /* 92px 让开五槽底栏（约 72px）；SOS FAB 顶边距底约 134px，
+       追加到 146px 保证滚到底时页脚文字也能完整越过 FAB，不被压住 */
+    padding-bottom: calc(146px + env(safe-area-inset-bottom));
+  }
+
+  /* 手机端一级切换由底部五槽栏承担，避免重复占高 */
+  .task-bar {
+    display: none;
+  }
+
+  /* 旧的顶部导航工具入口全部收进「工具」槽 */
+  .app-nav {
+    display: none;
+  }
+
+  .context-strip :deep(.conv) {
+    padding: 12px 16px 10px;
+  }
+
+  .context-strip :deep(.ctx) {
+    padding: 10px 16px 12px;
+  }
+
+  .context-strip :deep(.ctx__hint) {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .work {
+    gap: 16px;
+  }
+
+  .work__core,
+  .work__side {
+    gap: 0;
+  }
+
+  /* 覆盖旧版手机中缝分隔：现在两栏各自是完整卡片，不再需要顶部发丝线 */
+  .work__side {
+    padding-top: 0;
+    border-top: 1px solid var(--c-border);
+  }
+
+  .work__core > .panel,
+  .work__side > .panel {
+    padding: 16px 16px 18px;
+  }
+
+  .study-workspace {
+    padding: 16px 14px 18px;
+  }
+
+  /* 抽屉四个页签（全部工具 + 剧本/词库/历史）：收窄间距，极端窄屏允许换行 */
+  .drawer__tabs {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .drawer__tab {
+    padding: 0 11px;
+  }
+
+  /* ---------- 五槽任务栏：听 / 说 / 录音 / 学 / 工具 ---------- */
+  .mobar.mobar--tasks {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .mobar__tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 6px 2px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--c-text-sub);
+    background: transparent;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .mobar__tab svg {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .mobar__tab.is-active {
+    color: var(--c-primary-dark);
+    background-color: var(--c-primary-soft);
+  }
+
+  .mobar__tab:focus-visible {
+    outline: 3px solid rgba(22, 87, 224, 0.35);
+    outline-offset: 1px;
+  }
+
+  /* 中央录音键：蓝色强调，纵向图标+文案，高度与两侧槽位齐平 */
+  .mobar.mobar--tasks .mobar__record {
+    flex: none;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 2px;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    border-radius: 14px;
+  }
+
+  .mobar__record svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mobar__record-label {
+    line-height: 1.1;
+  }
+
+  /* ---------- 紧急求助独立红色 FAB：悬浮于底栏右上方，任意任务可达 ---------- */
+  .mobar__sos-fab.mobar__btn--sos {
+    position: fixed;
+    right: 14px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    flex: none;
+    color: #ffffff;
+    background-color: #b42318;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: 0 8px 20px rgba(180, 35, 24, 0.42);
+    cursor: pointer;
+  }
+
+  .mobar__sos-fab.mobar__btn--sos svg {
+    width: 25px;
+    height: 25px;
+    fill: none;
+    stroke: currentColor;
+  }
+
+  .mobar__sos-fab.mobar__btn--sos:active {
+    background-color: #912018;
+  }
+
+  .mobar__sos-fab.mobar__btn--sos:focus-visible {
+    outline: 3px solid rgba(180, 35, 24, 0.45);
+    outline-offset: 2px;
+  }
+}
+
+/* SOS FAB 仅手机端显示；桌面端紧急入口保留在顶部导航 */
+.mobar__sos-fab {
+  display: none;
 }
 </style>
