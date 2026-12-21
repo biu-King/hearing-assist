@@ -59,6 +59,16 @@ public class LLMService {
     /** 读超时：20 秒。文心模型正常响应在数秒内，超过即判无响应并降级 */
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
 
+    /**
+     * 课堂笔记等大 JSON 生成的单次读超时：45 秒。
+     * 实测 glm-4-flash 生成 7 段结构化笔记需要 20–40 秒，全局 20s 预算会误杀；
+     * 45s 低于前端 axios 60s 超时，留足网络与 JSON 解析余量。
+     */
+    private static final Duration STUDY_NOTES_TIMEOUT = Duration.ofSeconds(45);
+
+    /** 课堂问答（短答案 + 原文引用）单次读超时：30 秒，低于前端 45s 预算 */
+    private static final Duration STUDY_ASK_TIMEOUT = Duration.ofSeconds(30);
+
     /** 总尝试次数：首次 + 1 次重试，仅针对超时/网络类瞬时故障 */
     private static final int MAX_ATTEMPTS = 2;
 
@@ -350,6 +360,36 @@ public class LLMService {
         throw lastError == null ? new IllegalStateException("模型调用失败") : lastError;
     }
 
+    /**
+     * 课堂学习类重生成专用调用：只请求主供应商的主模型一次，使用更长的单次读超时，
+     * 不做重试与候选链遍历。
+     *
+     * 为什么不走 {@link #callWithCandidateFallback}：笔记生成输出大、耗时长（实测 20–40s），
+     * 若仍按「每候选 20s × 重试 2 次 × 多供应商候选」执行，总耗时会轻松突破前端 60s 预算，
+     * 且在同一供应商端点上切换不兼容的模型名只会快速得到确定性错误。
+     *
+     * 熔断策略：本方法尊重已有熔断（冷却中快速失败走规则降级），但自己失败时<strong>不打开</strong>
+     * 全局熔断——长生成超时多为输出长或上游排队，不等于账号欠费类供应商故障，
+     * 不应让一次慢笔记把仅需 2–3s 的本课问答与表达预测一并连坐。
+     */
+    private String callPrimaryOnce(String transcript, String systemPrompt, Duration requestTimeout) throws Exception {
+        if (isUpstreamBlocked()) {
+            throw new IllegalStateException("上游服务暂时不可用（熔断冷却中）");
+        }
+        List<Endpoint> endpoints = providerCandidates();
+        if (endpoints.isEmpty()) {
+            throw new IllegalStateException("未配置可用的大模型供应商");
+        }
+        Endpoint primary = endpoints.get(0);
+        List<String> models = modelsOf(primary);
+        if (models.isEmpty()) {
+            throw new IllegalStateException("主供应商未配置模型");
+        }
+        String content = callErnieWithPrompt(transcript, systemPrompt, primary, models.get(0), requestTimeout);
+        closeCircuit();
+        return content;
+    }
+
     /** 内部统一入口：用指定提示词走完整链路（占位符判断 + 重试 + 降级） */
     private String summarizeWithPrompt(String transcript, String prompt) {
         if (noProviderConfigured()) {
@@ -408,6 +448,17 @@ public class LLMService {
      */
     private String callErnieWithPrompt(String transcript, String systemPrompt,
                                        Endpoint endpoint, String model) throws Exception {
+        return callErnieWithPrompt(transcript, systemPrompt, endpoint, model, READ_TIMEOUT);
+    }
+
+    /**
+     * 以指定供应商、模型与单次请求超时发起一次大模型调用。
+     *
+     * @param requestTimeout 本次 HTTP 请求的整体超时；轻量调用用 {@link #READ_TIMEOUT}，
+     *                       课堂笔记等大生成使用更长的专用预算
+     */
+    private String callErnieWithPrompt(String transcript, String systemPrompt,
+                                       Endpoint endpoint, String model, Duration requestTimeout) throws Exception {
         String apiUrl = endpoint != null ? endpoint.baseUrl() : qianfanConfig.getBaseUrl();
         String apiKey = endpoint != null ? endpoint.apiKey() : qianfanConfig.getApiKey();
         if (apiUrl == null || apiUrl.isBlank()) apiUrl = DEFAULT_API_URL;
@@ -439,7 +490,7 @@ public class LLMService {
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
-                .timeout(READ_TIMEOUT)
+                .timeout(requestTimeout)
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -514,7 +565,8 @@ public class LLMService {
      */
     private String describeError(Exception e) {
         if (e instanceof HttpTimeoutException) {
-            return "大模型响应超时（" + READ_TIMEOUT.toSeconds() + "s）";
+            // 不同调用链使用不同超时预算（轻量 20s / 笔记 45s / 问答 30s），文案不写死秒数
+            return "大模型响应超时（超过本次请求时限）";
         }
         if (e instanceof ConnectException) {
             return "无法连接大模型服务";
@@ -1578,7 +1630,7 @@ public class LLMService {
             return studyNotesFallback(safeText, safeTitle).toString();
         }
         try {
-            JSONObject parsed = parseJsonSafely(callWithCandidateFallback(safeText, studyNotesPrompt(safeText, safeTitle)));
+            JSONObject parsed = parseJsonSafely(callPrimaryOnce(safeText, studyNotesPrompt(safeText, safeTitle), STUDY_NOTES_TIMEOUT));
             if (parsed != null) {
                 return normalizeStudyNotes(parsed, safeTitle).toString();
             }
@@ -1765,7 +1817,7 @@ public class LLMService {
         }
         try {
             JSONObject parsed = parseJsonSafely(
-                    callWithCandidateFallback(safeQuestion, studyAskPrompt(safeText, safeQuestion)));
+                    callPrimaryOnce(safeQuestion, studyAskPrompt(safeText, safeQuestion), STUDY_ASK_TIMEOUT));
             if (parsed != null) {
                 return normalizeStudyAsk(parsed, safeText, safeQuestion).toString();
             }
