@@ -107,6 +107,35 @@ export async function fetchStudyAsk (payload = {}) {
   return data.data
 }
 
+// ==================== V4.5 拍照读药 / 面对面翻译 ====================
+
+/**
+ * 拍照读药 / 读单据：上传压缩后的图片 data URL，返回结构化解读。
+ * 视觉模型较慢，超时放宽到 90s；后端在模型不可用时仍返回 code=0，
+ * resultJson 内带 _degraded=true，由组件展示降级提示与重试。
+ *
+ * @param {{image:string, kind?:'medicine'|'receipt'|'document', hint?:string}} payload
+ * @returns {Promise<{resultJson:string}>} resultJson 需调用方 JSON.parse
+ */
+export async function fetchVisionRead (payload = {}) {
+  const { data } = await http.post('/ext/vision-read', payload, { timeout: 90000 })
+  if (data.code !== 0) throw new Error(data.msg || '图片识别失败')
+  return data.data
+}
+
+/**
+ * 面对面翻译：单句/短段互译，结果可直接朗读。
+ *
+ * @param {{text:string, source?:string, target?:string}} payload
+ * @returns {Promise<{resultJson:string}>} 契约
+ *   {original,translated,sourceLang,targetLang,_degraded?,_degradedReason?}
+ */
+export async function fetchTranslate (payload = {}) {
+  const { data } = await http.post('/ext/translate', payload, { timeout: 30000 })
+  if (data.code !== 0) throw new Error(data.msg || '翻译失败')
+  return data.data
+}
+
 // ==================== 使用声明（第三方与模型披露） ====================
 
 /**

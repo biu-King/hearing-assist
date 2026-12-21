@@ -10,9 +10,30 @@
           :class="{ 'ctx__chip--active': modelValue.scene === s.key }"
           type="button"
           :aria-pressed="modelValue.scene === s.key"
+          :aria-label="s.aria || s.label"
+          :title="s.aria || s.label"
           @click="update('scene', s.key)"
         >
-          <span class="ctx__icon" aria-hidden="true">{{ s.icon }}</span>
+          <svg
+            class="ctx__icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path v-for="(d, i) in s.paths" :key="`p${i}`" :d="d" />
+            <circle
+              v-for="(c, i) in (s.circles || [])"
+              :key="`c${i}`"
+              :cx="c.cx"
+              :cy="c.cy"
+              :r="c.r"
+            />
+          </svg>
           {{ s.label }}
         </button>
       </div>
@@ -72,12 +93,85 @@ function update (key, value) {
   emit('update:modelValue', { ...props.modelValue, [key]: value })
 }
 
+/* 图标统一为 24×24 线性 SVG（stroke=currentColor，随选中态反白），
+   不再使用在不同手机字体里字形不一致的 ＋/¥/↗/▤/◡ 字符。 */
 const scenes = [
-  { key: 'medical', label: '就医', icon: '＋' },
-  { key: 'shopping', label: '购物', icon: '¥' },
-  { key: 'transport', label: '出行', icon: '↗' },
-  { key: 'government', label: '办事', icon: '▤' },
-  { key: 'daily', label: '日常', icon: '◡' }
+  {
+    key: 'medical',
+    label: '就医',
+    aria: '就医问诊',
+    paths: [
+      'M4 4.5h16A1.5 1.5 0 0 1 21.5 6v12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V6A1.5 1.5 0 0 1 4 4.5z',
+      'M12 8.4v7.2M8.4 12h7.2'
+    ]
+  },
+  {
+    key: 'bank',
+    label: '银行',
+    aria: '银行金融',
+    paths: [
+      'M9 8.2l3 3.5 3-3.5',
+      'M12 11.7V17.2',
+      'M9.3 14h5.4',
+      'M9.3 16.3h5.4'
+    ],
+    circles: [{ cx: 12, cy: 12, r: 8.6 }]
+  },
+  {
+    key: 'shopping',
+    label: '购物',
+    aria: '购物消费',
+    paths: [
+      'M5.8 8.2h12.4l-.9 11.1a1.6 1.6 0 0 1-1.6 1.5H8.3a1.6 1.6 0 0 1-1.6-1.5z',
+      'M9 8.2V6.7a3 3 0 0 1 6 0v1.5'
+    ]
+  },
+  {
+    key: 'delivery',
+    label: '快递',
+    aria: '快递外卖',
+    paths: [
+      'M12 3.4 20.2 7.5v9L12 20.6 3.8 16.5v-9z',
+      'M3.8 7.5 12 11.6l8.2-4.1',
+      'M12 11.6v9',
+      'M7.9 5.5l8.2 4.1'
+    ]
+  },
+  {
+    key: 'transport',
+    label: '出行',
+    aria: '出行乘车',
+    paths: [
+      'M6 3.6h12a2 2 0 0 1 2 2v8.9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2z',
+      'M4 10h16',
+      'M6.8 6.8h4.4'
+    ],
+    circles: [
+      { cx: 8, cy: 16.9, r: 1.7 },
+      { cx: 16, cy: 16.9, r: 1.7 }
+    ]
+  },
+  {
+    key: 'government',
+    label: '办事',
+    aria: '政务办事',
+    paths: [
+      'M3.5 9.8 12 4l8.5 5.8',
+      'M5.6 10v7.4M9.9 10v7.4M14.1 10v7.4M18.4 10v7.4',
+      'M6 17.4h12',
+      'M4 19.8h16'
+    ]
+  },
+  {
+    key: 'daily',
+    label: '日常',
+    aria: '日常生活',
+    paths: [
+      'M4 10.8 12 4.5l8 6.3',
+      'M6.2 9.6V19.5h11.6V9.6',
+      'M10.2 19.5v-4.6h3.6v4.6'
+    ]
+  }
 ]
 
 const languages = [
@@ -184,8 +278,10 @@ const pickups = [
 }
 
 .ctx__icon {
-  font-size: var(--fs-small);
-  opacity: 0.85;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  opacity: 0.92;
 }
 
 .ctx__select {

@@ -289,6 +289,73 @@ public class ExtensionController {
         }
     }
 
+    /**
+     * V4.5 拍照读药 / 读单据：前端把图片压缩成 data URL 上传，视觉模型结构化解读。
+     *
+     * body: {image:"data:image/jpeg;base64,..." 或纯 base64, kind?:"medicine|receipt|document", hint?}
+     * 返回 data.resultJson：{kind,title,summary,items[{label,value}],warnings[],_degraded?}
+     * 模型不可用时 resultJson 内带 _degraded=true 与可读提示，HTTP 仍为 code=0，前端展示重试。
+     */
+    @PostMapping(value = "/vision-read", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> visionRead(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String image = str(body.get("image")).trim();
+        if (image.isEmpty()) return fail(result, "请先拍照或选择图片");
+        if (image.length() > 8_000_000) return fail(result, "图片太大，请重新拍摄或压缩后再试");
+        if (!image.startsWith("data:image/")) {
+            // 兼容只传 base64 正文的调用方：去掉空白后补 JPEG data URL 前缀
+            String compact = image.replaceAll("\\s", "");
+            if (compact.length() < 100) return fail(result, "图片数据无效，请重新选择图片");
+            image = "data:image/jpeg;base64," + compact;
+        }
+        String kind = str(body.get("kind")).trim();
+        String hint = str(body.get("hint")).trim();
+        if (hint.length() > 200) hint = hint.substring(0, 200);
+        try {
+            String resultJson = llmService.visionRead(image, kind, hint);
+            JSONObject data = new JSONObject();
+            data.put("resultJson", UserFacingError.sanitizePayload(resultJson));
+            logService.record(LogService.ACTOR_USER, uid, null,
+                    "VISION_READ", "拍照读药/读单据·" + (kind.isBlank() ? "medicine" : kind));
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("拍照读图异常", e);
+            return fail(result, UserFacingError.of(e, "识别失败，请重试或换一张更清晰的照片"));
+        }
+    }
+
+    /**
+     * V4.5 面对面翻译：外语 ↔ 中文，结果可由前端直接朗读给对方听。
+     *
+     * body: {text, source?:"auto|zh|en|ja|ko|fr|es|de|ru", target?:"zh|en|..."}
+     * 返回 data.resultJson：{original,translated,sourceLang,targetLang,_degraded?}
+     */
+    @PostMapping(value = "/translate", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> translate(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String text = str(body.get("text")).trim();
+        if (text.isEmpty()) return fail(result, "请输入或粘贴要翻译的文字");
+        if (text.length() > 2000) text = text.substring(0, 2000);
+        String source = str(body.get("source")).trim();
+        String target = str(body.get("target")).trim();
+        try {
+            String resultJson = llmService.translate(text, source, target);
+            JSONObject data = new JSONObject();
+            data.put("resultJson", UserFacingError.sanitizePayload(resultJson));
+            logService.record(LogService.ACTOR_USER, uid, null,
+                    "TRANSLATE", "面对面翻译·" + (source.isBlank() ? "auto" : source) + "->"
+                            + (target.isBlank() ? "zh" : target));
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("面对面翻译异常", e);
+            return fail(result, UserFacingError.of(e, "翻译失败，请稍后重试，或直接把文字展示给对方"));
+        }
+    }
+
     // ==================== F1 表达预测 ====================
 
     /**
@@ -760,7 +827,9 @@ public class ExtensionController {
         if (scene == null) return "日常沟通";
         switch (scene) {
             case "medical": return "医院问诊";
+            case "bank": return "银行金融";
             case "shopping": return "药店 / 购物";
+            case "delivery": return "快递 / 外卖";
             case "transport": return "交通出行";
             case "government": return "政务窗口";
             default: return "日常沟通";

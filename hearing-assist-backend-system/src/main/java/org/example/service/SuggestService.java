@@ -60,7 +60,9 @@ public class SuggestService {
     /** 场景 key → 中文标签，提示词里不出现英文 key，模型才不会把场景当变量名 */
     private static final Map<String, String> SCENE_LABELS = Map.of(
             "medical", "就医问诊",
+            "bank", "银行金融",
             "shopping", "购物付款",
+            "delivery", "快递外卖",
             "transport", "问路出行",
             "government", "政务办事",
             "daily", "日常交流");

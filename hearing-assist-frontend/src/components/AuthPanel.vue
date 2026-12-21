@@ -55,8 +55,8 @@
               </svg>
             </span>
             <span class="feat__body">
-              <strong>正常版 / 大屏字幕版</strong>
-              <em>超大字体，方便对面一同阅读</em>
+              <strong>大字模式 / 专注工作台</strong>
+              <em>一键放大当前原话，嘈杂柜台也能看清，随时返回标准版</em>
             </span>
           </li>
         </ul>

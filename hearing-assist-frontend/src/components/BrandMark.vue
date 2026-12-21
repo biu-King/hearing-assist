@@ -1,8 +1,8 @@
 <template>
   <div class="brandmark" :class="[`brandmark--${tone}`, `brandmark--${size}`]">
     <!-- 声波标：一条会呼吸的波形。
-         大屏字幕版里用户最先记住的就是这条起伏的波形，
-         这里让它在正常屏幕的顶栏也是同一条——同一个产品不该长两个样子。 -->
+         顶栏品牌标、加载态、空态共用同一条起伏波形——
+         同一个产品不该长两个样子。 -->
     <span class="brandmark__mark" aria-hidden="true">
       <SoundWave :bars-count="5" :size="size === 'sm' ? 'xs' : 'sm'" />
     </span>

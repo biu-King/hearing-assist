@@ -65,4 +65,21 @@ public class QianfanConfig {
      * 千帆 v2 OpenAI 兼容端点
      */
     private String baseUrl = "https://qianfan.baidubce.com/v2/chat/completions";
+
+    /**
+     * 视觉理解模型名（拍照读药 / 读单据）。
+     * 默认智谱 GLM-4V-Flash（免费视觉模型）；视觉接口的报文结构（image_url 多模态内容）
+     * 与文本对话不同，因此单独配置模型与端点，不复用 {@link #model}。
+     */
+    private String visionModel = "glm-4v-flash";
+
+    /**
+     * 视觉模型端点；留空时由 LLMService 从已配置供应商中自动寻找智谱兼容端点。
+     */
+    private String visionBaseUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
+
+    /**
+     * 视觉模型专用 API Key；留空时自动复用智谱GLM 供应商（LLM_P3_KEY）的 Key。
+     */
+    private String visionApiKey;
 }

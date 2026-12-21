@@ -265,7 +265,45 @@ public class LLMService {
                         p.getModel(), p.getFallbackModels()));
             }
         }
+        appendSiliconFlowSlot(list);
         return list;
+    }
+
+    /**
+     * 硅基流动（SiliconFlow）第二供应商容灾槽，纯环境变量驱动。
+     *
+     * 背景：application.yml 被 .gitignore/.dockerignore 排除、不进镜像，
+     * 生产配置全部来自 Deployment 环境变量，因此 yml 里的 providers 条目在线上不存在。
+     * 这里直接识别 SILICONFLOW_API_KEY（兼容 LLM_P4_KEY）：
+     *  - 未配置：不加入候选链，完全休眠，现网行为零变化；
+     *  - 已配置：作为候选链最后一位，主供应商确定性失败时自动接管。
+     * 可选 LLM_P4_BASE_URL / LLM_P4_MODEL 覆盖默认端点与免费模型。
+     */
+    private void appendSiliconFlowSlot(List<Endpoint> list) {
+        String key = firstEnv("SILICONFLOW_API_KEY", "LLM_P4_KEY");
+        if (key == null || key.isBlank()) return;
+        boolean already = list.stream().anyMatch(ep -> ep.baseUrl() != null && ep.baseUrl().contains("siliconflow.cn"));
+        if (already) return;
+        String baseUrl = envOrDefault("LLM_P4_BASE_URL", "https://api.siliconflow.cn/v1/chat/completions");
+        String model = envOrDefault("LLM_P4_MODEL", "Qwen/Qwen2.5-7B-Instruct");
+        list.add(new Endpoint("硅基流动", baseUrl.trim(), key.trim(), model.trim(), List.of()));
+    }
+
+    /** 按顺序读取环境变量，返回第一个非空白值；都没有则 null。 */
+    private static String firstEnv(String... names) {
+        if (names == null) return null;
+        for (String name : names) {
+            if (name == null) continue;
+            String v = System.getenv(name);
+            if (v != null && !v.isBlank()) return v;
+        }
+        return null;
+    }
+
+    /** 读取单个环境变量，缺失或空白时返回默认值。 */
+    private static String envOrDefault(String name, String defaultValue) {
+        String v = System.getenv(name);
+        return (v == null || v.isBlank()) ? defaultValue : v;
     }
 
     /**
@@ -2198,6 +2236,323 @@ public class LLMService {
         return arr;
     }
 
+    // ==================== V4.5 拍照读药 / 读单据（视觉理解） ====================
+
+    /** 视觉图片 data URL 字符上限（约 6MB base64；前端会先压缩到 1280px JPEG）。 */
+    private static final int VISION_IMAGE_MAX_CHARS = 8_000_000;
+    /** 视觉调用读超时：图片上传 + 多模态推理比纯文本慢，给 60 秒独立预算。 */
+    private static final Duration VISION_TIMEOUT = Duration.ofSeconds(60);
+    /** 面对面翻译读超时：单句短文本，25 秒足够。 */
+    private static final Duration TRANSLATE_TIMEOUT = Duration.ofSeconds(25);
+
+    /**
+     * 拍照读药 / 读单据 / 读通知：把前端压缩后的图片交给视觉模型，
+     * 返回统一结构的 JSON 字符串（title/summary/items/warnings）。
+     * 与学习类接口同一原则：任何上游失败都回落为带 _degraded 的合法 JSON，
+     * 由前端展示重试入口，而不是把异常抛给控制器。
+     */
+    public String visionRead(String imageDataUrl, String kind, String hint) {
+        String dataUrl = imageDataUrl == null ? "" : imageDataUrl.trim();
+        String safeKind = normalizeVisionKind(kind);
+        String safeHint = clip(hint == null ? "" : hint.trim(), 200);
+        if (dataUrl.isEmpty()) {
+            return visionFallback(safeKind, "没有收到图片");
+        }
+        if (dataUrl.length() > VISION_IMAGE_MAX_CHARS) {
+            return visionFallback(safeKind, "图片过大，请重新拍摄或压缩后再试");
+        }
+        Endpoint ep = resolveVisionEndpoint();
+        if (ep == null) {
+            return visionFallback(safeKind, "视觉模型未配置可用的 API Key");
+        }
+        try {
+            String content = callVisionOnce(ep, buildVisionPrompt(safeKind, safeHint), dataUrl);
+            JSONObject parsed = parseJsonSafely(content);
+            if (parsed != null) {
+                return normalizeVision(parsed, safeKind).toString();
+            }
+            log.warn("视觉识别返回内容不是合法 JSON，使用降级结构");
+        } catch (Exception e) {
+            log.warn("视觉识别调用失败，返回降级结果: {}", describeError(e));
+        }
+        return visionFallback(safeKind, "视觉服务暂时不可用，请稍后重试或换一张更清晰的照片");
+    }
+
+    /**
+     * 选择视觉模型端点：优先用 baidu.llm.vision-* 专用配置；
+     * 否则从已配置供应商链里找智谱（bigmodel.cn）兼容端点——GLM-4V 与文本对话
+     * 同端点同 Key，仅模型名不同。都没有则返回 null，由上层降级。
+     */
+    private Endpoint resolveVisionEndpoint() {
+        String visionKey = qianfanConfig.getVisionApiKey();
+        String visionUrl = qianfanConfig.getVisionBaseUrl();
+        String visionModel = qianfanConfig.getVisionModel();
+        if (visionKey != null && !visionKey.isBlank()
+                && visionUrl != null && !visionUrl.isBlank()
+                && visionModel != null && !visionModel.isBlank()) {
+            return new Endpoint("视觉模型", visionUrl.trim(), visionKey.trim(),
+                    visionModel.trim(), List.of());
+        }
+        String model = (visionModel == null || visionModel.isBlank()) ? "glm-4v-flash" : visionModel.trim();
+        for (Endpoint ep : providerCandidates()) {
+            if (ep.baseUrl() != null && ep.baseUrl().contains("bigmodel.cn")) {
+                return new Endpoint(ep.name() + "视觉", ep.baseUrl(), ep.apiKey(), model, List.of());
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 发起一次多模态视觉请求：user 消息 content 为 text + image_url 两段数组。
+     * 视觉模型不强制 json_object 响应模式（部分视觉模型不支持该参数），
+     * 改为在提示词中严格约束只输出 JSON。慢失败同样不打开全局熔断。
+     */
+    private String callVisionOnce(Endpoint ep, String prompt, String dataUrl) throws Exception {
+        if (isUpstreamBlocked()) {
+            throw new IllegalStateException("上游服务暂时不可用（熔断冷却中）");
+        }
+        JSONObject requestBody = new JSONObject();
+        requestBody.put("model", ep.model());
+        requestBody.put("temperature", 0.2);
+
+        JSONArray messages = new JSONArray();
+        JSONObject userMsg = new JSONObject();
+        userMsg.put("role", "user");
+        JSONArray content = new JSONArray();
+        JSONObject textPart = new JSONObject();
+        textPart.put("type", "text");
+        textPart.put("text", prompt);
+        JSONObject imagePart = new JSONObject();
+        imagePart.put("type", "image_url");
+        JSONObject imageUrl = new JSONObject();
+        imageUrl.put("url", dataUrl);
+        imagePart.put("image_url", imageUrl);
+        content.put(textPart);
+        content.put(imagePart);
+        userMsg.put("content", content);
+        messages.put(userMsg);
+        requestBody.put("messages", messages);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(ep.baseUrl()))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + ep.apiKey())
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
+                .timeout(VISION_TIMEOUT)
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            String[] explained = explainHttpFailure(response.statusCode(), response.body());
+            throw new IllegalStateException(explained[0] + " [" + explained[1] + "]");
+        }
+        JSONObject respJson = new JSONObject(response.body());
+        JSONArray choices = respJson.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) throw new IllegalStateException("返回 choices 为空");
+        JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+        if (message == null) throw new IllegalStateException("返回 message 为空");
+        String out = message.optString("content", "");
+        if (out.isBlank()) throw new IllegalStateException("返回 content 为空");
+        closeCircuit();
+        return out;
+    }
+
+    private String buildVisionPrompt(String kind, String hint) {
+        String focus;
+        if ("receipt".equals(kind)) {
+            focus = "当前是单据/票据：优先提取商户或单位、日期、总金额、支付方式、收费项目与数量；";
+        } else if ("document".equals(kind)) {
+            focus = "当前是通知/文件/其他文字资料：优先提取标题、关键时间地点、要求事项、联系方式；";
+        } else {
+            focus = "当前是药品包装或说明书：优先提取药品通用名、用法用量、饭前/饭后、每日次数与单次剂量、"
+                    + "禁忌、不良反应、注意事项、有效期（若可见）；剂量数字看不清时绝对不要猜；";
+        }
+        return "你是听障人士的随身读图助手。用户会拍下药品包装、说明书、单据、通知等实物照片。"
+                + "请只依据图片中真实可辨认的文字与信息输出；看不清或图片中没有的内容必须留空，"
+                + "严禁臆造药品名、剂量、金额、日期或医嘱。" + focus
+                + (hint.isEmpty() ? "" : "用户补充说明（可能有助于定位，但不能替代图片事实）：" + hint + "。")
+                + "输出要求：严格只返回纯 JSON（不要 markdown 代码块），结构为 "
+                + "{\"kind\":\"medicine|receipt|document\",\"title\":\"最核心的名称或标题，20字以内\","
+                + "\"summary\":\"用大白话写的80字以内摘要，要适合直接朗读给听障用户听\","
+                + "\"items\":[{\"label\":\"字段名（如 用法用量/金额/日期），12字以内\",\"value\":\"识别到的内容，120字以内\"}],"
+                + "\"warnings\":[\"需要特别提醒的安全事项，如 具体用药请遵医嘱、剂量看不清请核对纸质说明书或咨询药师\"]}。"
+                + "items 最多 10 条，按重要性排序；warnings 最多 5 条。";
+    }
+
+    private JSONObject normalizeVision(JSONObject p, String kind) {
+        String title = clip(p.optString("title", "").trim(), 40);
+        String summary = clip(p.optString("summary", "").trim(), 300);
+
+        JSONArray items = new JSONArray();
+        JSONArray rawItems = p.optJSONArray("items");
+        if (rawItems != null) {
+            for (int i = 0; i < rawItems.length() && items.length() < 10; i++) {
+                JSONObject it = rawItems.optJSONObject(i);
+                if (it == null) continue;
+                String label = clip(it.optString("label", "").trim(), 24);
+                String value = clip(it.optString("value", "").trim(), 240);
+                if (label.isEmpty() && value.isEmpty()) continue;
+                if (label.isEmpty()) label = "内容";
+                JSONObject norm = new JSONObject();
+                norm.put("label", label);
+                norm.put("value", value);
+                items.put(norm);
+            }
+        }
+
+        JSONArray warnings = new JSONArray();
+        JSONArray rawWarnings = p.optJSONArray("warnings");
+        if (rawWarnings != null) {
+            for (int i = 0; i < rawWarnings.length() && warnings.length() < 5; i++) {
+                String w = clip(rawWarnings.optString(i, "").trim(), 200);
+                if (!w.isEmpty()) warnings.put(w);
+            }
+        }
+
+        if (title.isEmpty() && items.length() > 0) {
+            title = items.getJSONObject(0).optString("value", "识别结果");
+        }
+        if (title.isEmpty()) title = visionKindLabel(kind);
+
+        JSONObject o = new JSONObject();
+        o.put("kind", kind);
+        o.put("title", title);
+        o.put("summary", summary.isEmpty() ? "已识别图片内容，请查看下方明细并与原件核对。" : summary);
+        o.put("items", items);
+        o.put("warnings", warnings);
+        o.put("_degraded", false);
+        return o;
+    }
+
+    private String visionFallback(String kind, String reason) {
+        JSONObject o = new JSONObject();
+        o.put("kind", kind);
+        o.put("title", visionKindLabel(kind) + "识别未完成");
+        o.put("summary", "这次没能读出图片内容，请重新拍照（对准、光线充足、避免反光）后再试；"
+                + "涉及用药剂量或金额的信息，请以纸质原件和医生、药师或柜台人员的当面答复为准。");
+        o.put("items", new JSONArray());
+        o.put("warnings", new JSONArray());
+        o.put("_degraded", true);
+        o.put("_degradedReason", clip(reason, 120));
+        return o.toString();
+    }
+
+    private String normalizeVisionKind(String kind) {
+        if (kind == null) return "medicine";
+        return switch (kind.trim().toLowerCase()) {
+            case "receipt", "bill", "invoice" -> "receipt";
+            case "document", "doc", "notice" -> "document";
+            default -> "medicine";
+        };
+    }
+
+    private String visionKindLabel(String kind) {
+        return switch (kind) {
+            case "receipt" -> "单据票据";
+            case "document" -> "文字资料";
+            default -> "药品说明";
+        };
+    }
+
+    // ==================== V4.5 面对面翻译 ====================
+
+    /**
+     * 面对面翻译：外语文本 → 中文，或中文 → 指定外语。
+     * 返回 {original, translated, sourceLang, targetLang, _degraded?} 的 JSON 字符串；
+     * 失败时把原文回填到 translated，保证前端朗读与沟通不中断。
+     */
+    public String translate(String text, String sourceLang, String targetLang) {
+        String safeText = clip(text == null ? "" : text.trim(), 2000);
+        String source = normalizeLang(sourceLang, "auto");
+        String target = normalizeLang(targetLang, "zh");
+        if (safeText.isEmpty()) {
+            return translateFallback("", source, target, "没有需要翻译的内容");
+        }
+        if (!"auto".equals(source) && source.equals(target)) {
+            JSONObject same = baseTranslate(safeText, source, target);
+            same.put("translated", safeText);
+            same.put("_degraded", false);
+            return same.toString();
+        }
+        try {
+            String content = callTextChainOnce(safeText, buildTranslatePrompt(source, target), TRANSLATE_TIMEOUT);
+            JSONObject parsed = parseJsonSafely(content);
+            if (parsed != null) {
+                String translated = clip(parsed.optString("translated", "").trim(), 2000);
+                if (!translated.isEmpty()) {
+                    JSONObject o = baseTranslate(safeText, source, target);
+                    o.put("translated", translated);
+                    String detected = normalizeLang(parsed.optString("sourceLang", source), source);
+                    o.put("sourceLang", detected);
+                    o.put("_degraded", false);
+                    return o.toString();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("面对面翻译调用失败，返回降级结果: {}", describeError(e));
+        }
+        return translateFallback(safeText, source, target, "翻译服务暂时不可用");
+    }
+
+    /** 翻译等短文本能力使用的供应商链：逐供应商/模型尝试一次，确定性失败立即切换。 */
+    private String callTextChainOnce(String userText, String systemPrompt, Duration timeout) throws Exception {
+        if (isUpstreamBlocked()) {
+            throw new IllegalStateException("上游服务暂时不可用（熔断冷却中）");
+        }
+        List<Endpoint> endpoints = providerCandidates();
+        Exception last = null;
+        for (Endpoint ep : endpoints) {
+            for (String model : modelsOf(ep)) {
+                try {
+                    String content = callErnieWithPrompt(userText, systemPrompt, ep, model, timeout);
+                    closeCircuit();
+                    return content;
+                } catch (Exception e) {
+                    last = e;
+                    if (!isRetryable(e)) break;
+                }
+            }
+        }
+        if (last != null) throw last;
+        throw new IllegalStateException("未配置可用的大模型供应商");
+    }
+
+    private String buildTranslatePrompt(String source, String target) {
+        return "你是听障人士面对面沟通的口译员。请把用户给出的文字在中文与目标语言之间翻译。"
+                + "译文要口语化、简短、礼貌，适合直接朗读给对方听；不要添加解释、拼音、注释或原文之外的内容。"
+                + "源语言代码：" + source + "（auto 表示自动识别）；目标语言代码：" + target + "。"
+                + "语言代码取值：zh=简体中文，en=英语，ja=日语，ko=韩语，fr=法语，es=西班牙语，de=德语，ru=俄语。"
+                + "严格只返回纯 JSON（不要 markdown 代码块）："
+                + "{\"translated\":\"译文\",\"sourceLang\":\"实际识别到的源语言代码\"}";
+    }
+
+    private String normalizeLang(String lang, String fallback) {
+        if (lang == null) return fallback;
+        String l = lang.trim().toLowerCase();
+        if (l.isEmpty()) return fallback;
+        if ("auto".equals(l)) return "auto".equals(fallback) ? "auto" : fallback;
+        if (l.startsWith("zh")) return "zh";
+        if (List.of("en", "ja", "ko", "fr", "es", "de", "ru").contains(l)) return l;
+        return fallback;
+    }
+
+    private JSONObject baseTranslate(String text, String source, String target) {
+        JSONObject o = new JSONObject();
+        o.put("original", text);
+        o.put("sourceLang", source);
+        o.put("targetLang", target);
+        return o;
+    }
+
+    private String translateFallback(String text, String source, String target, String reason) {
+        JSONObject o = baseTranslate(text, source, target);
+        // 降级时回填原文：至少让用户能把已输入的文字展示/朗读出来
+        o.put("translated", text);
+        o.put("_degraded", true);
+        o.put("_degradedReason", clip(reason, 120));
+        return o.toString();
+    }
+
     /** 场景绑定的通用追问建议。 */
     private List<String> sceneClarifyQuestions(String scene) {
         return switch (scene == null ? "daily" : scene) {
@@ -2205,10 +2560,18 @@ public class LLMService {
                     "请问这个检查结果大概要多久能出来？",
                     "需要空腹吗？下次复查是什么时间？",
                     "这个药一天吃几次，饭前还是饭后？");
+            case "bank" -> List.of(
+                    "这笔业务需要带身份证和银行卡吗？",
+                    "手续费是多少，转账多久能到账？",
+                    "验证码可以告诉别人吗，遇到可疑转账怎么中止？");
             case "shopping" -> List.of(
                     "这个价格是最终价吗，还有别的优惠吗？",
                     "可以退换吗？退换的期限是多久？",
                     "如果要发票，怎么开？");
+            case "delivery" -> List.of(
+                    "我的快递放在哪里，取件码是多少？",
+                    "大概什么时候能送到，可以改地址吗？",
+                    "包裹破损或餐品有问题，怎么拍照申请赔偿？");
             case "transport" -> List.of(
                     "请问这个车到哪里下车最方便？",
                     "大概需要多长时间，堵不堵车？",
@@ -2228,7 +2591,9 @@ public class LLMService {
     private String sceneStrategy(String scene) {
         return switch (scene == null ? "daily" : scene) {
             case "medical" -> "记不住医嘱就当场复述一遍确认，让对方把药名写下来";
+            case "bank" -> "转账前核对收款人姓名与金额，验证码绝不告诉任何人，可疑交易先问柜台";
             case "shopping" -> "付款前把总价、优惠与退换规则三件事一次问清";
+            case "delivery" -> "取件码、地址和预计送达时间用文字确认，破损先拍照再谈赔付";
             case "transport" -> "上车前先确认目的地和下车点，避免坐过站";
             case "government" -> "把所需材料记成清单，逐项打勾再离开窗口";
             default -> "重要的数字当场复述确认，比事后回忆更可靠";

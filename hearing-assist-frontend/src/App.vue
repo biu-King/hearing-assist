@@ -1,5 +1,5 @@
 <template>
-  <div ref="appEl" class="app" :class="{ 'app--stage': isStage, 'app--focus': focusMode }">
+  <div ref="appEl" class="app" :class="{ 'app--focus': focusMode }">
     <!-- 管理员后台：独立入口，与用户端界面互斥 -->
     <AdminDashboard v-if="adminMode" @exit="adminMode = false" />
 
@@ -15,28 +15,8 @@
 
       <!-- 已登录：无障碍沟通界面 -->
       <template v-else>
-        <!-- 大屏字幕版：全屏舞台，自带顶栏与控制坞，不显示常规头部 -->
-        <SubtitleStage
-          v-if="isStage"
-          :transcript="transcript"
-          :summary="summary"
-          :items="historyItems"
-          :active-id="activeId"
-          :disabled="consent !== 'agreed'"
-          :username="auth.username"
-          :record-id="activeId"
-          :confirm-result="confirmResult"
-          @success="onSuccess"
-          @select="onSelectHistory"
-          @confirm="onConfirmRecord"
-          @older="stageOlder"
-          @newer="stageNewer"
-          @switch="setViewMode('normal')"
-        />
-
-        <!-- 正常字幕版：三栏工作台 -->
-        <template v-else>
-          <header class="app-header">
+        <!-- 已登录：三栏工作台头部 -->
+        <header class="app-header">
             <BrandMark :kicker="BRAND.kicker" :subtitle="BRAND.tagline" tone="light" size="lg" />
 
             <!-- 次级功能入口。
@@ -70,7 +50,6 @@
                    手机端 Y=1300，首屏不可达。录音是最高频操作，
                    这里给一个首屏可见的入口，点击后滚到面板并聚焦按钮。 -->
               <button
-                v-if="!isStage"
                 ref="quickRecordBtn"
                 class="quick-record"
                 :class="{ 'quick-record--live': recState === 'recording', 'quick-record--busy': recState === 'processing' }"
@@ -91,46 +70,32 @@
                 <span>{{ recState === 'recording' ? '录音中' : recState === 'processing' ? '识别中' : '录音' }}</span>
               </button>
 
-              <div class="seg" role="group" aria-label="显示模式切换">
-                <button
-                  class="seg__item"
-                  :class="{ 'seg__item--active': viewMode === 'normal' }"
-                  type="button"
-                  :aria-pressed="viewMode === 'normal'"
-                  @click="setViewMode('normal')"
-                >
-                  <svg class="seg__icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="3" y="5" width="18" height="3" rx="1.5" />
-                    <rect x="3" y="11" width="13" height="3" rx="1.5" />
-                    <rect x="3" y="17" width="9" height="3" rx="1.5" />
-                  </svg>
-                  正常字幕版
-                </button>
-                <button
-                  class="seg__item"
-                  :class="{ 'seg__item--active': viewMode === 'stage' }"
-                  type="button"
-                  :aria-pressed="viewMode === 'stage'"
-                  @click="setViewMode('stage')"
-                >
-                  <svg class="seg__icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="2.5" y="4" width="19" height="12" rx="2" />
-                    <rect x="10.5" y="17.4" width="3" height="2.4" rx="1" />
-                    <rect x="7" y="20.4" width="10" height="2.2" rx="1.1" />
-                  </svg>
-                  大屏字幕版
-                </button>
-              </div>
-
               <!-- 大字模式：在诊室、柜台这类嘈杂环境里，
-                   一键只留下「对方正在说的那一句话」，字号放到最大。 -->
+                   一键只留下「对方正在说的那一句话」，字号放到最大。
+                   同一颗按钮承担进入与退出：激活后变为实心「返回标准版」，
+                   配退出全屏图标，Esc 也可退出，手机端同样留在操作区可见。 -->
               <button
                 class="app-nav__item app-nav__item--focus"
+                :class="{ 'app-nav__item--focus-on': focusMode }"
                 type="button"
                 :aria-pressed="focusMode"
+                :aria-label="focusMode ? '退出大字模式，返回标准版' : '进入大字模式'"
+                :title="focusMode ? '返回标准版（也可按 Esc 退出）' : '大字模式：只看当前原话'"
                 @click="toggleFocusMode"
               >
-                大字模式
+                <svg v-if="focusMode" class="app-nav__focus-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 4v5H4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M15 4v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M9 20v-5H4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <svg v-else class="app-nav__focus-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9V4h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M20 9V4h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M4 15v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>{{ focusMode ? '返回标准版' : '大字模式' }}</span>
               </button>
 
               <AccountBar
@@ -144,10 +109,9 @@
                 @changed="onPasswordChanged"
               />
             </div>
-          </header>
-        </template>
+        </header>
 
-        <!-- 拒绝隐私说明后，停用录音功能，并保留重新同意的入口（两种模式通用） -->
+        <!-- 拒绝隐私说明后，停用录音功能，并保留重新同意的入口 -->
         <p v-if="consent === 'declined'" class="consent-banner" role="status">
           <span>您尚未同意隐私说明，录音功能已停用。</span>
           <button class="btn btn--small" @click="showConsent = true">重新查看并同意</button>
@@ -168,7 +132,7 @@
         </p>
 
         <!-- V4.4 一体化上下文条：会话状态 + 场景/语种收进同一块表面，减少孤立卡片 -->
-        <div v-if="!isStage" class="context-strip">
+        <div class="context-strip">
           <!-- 本次沟通会话条（M1）：轮次、结束、会话级摘要 -->
           <ConversationBar
             :conv="conversation"
@@ -187,7 +151,7 @@
         <!-- V4.4 一级任务切换：听 / 说 / 学 三个专注工作区。
              桌面端默认保留左听右说双栏，右侧「专注当前栏」可收敛为单栏；
              手机/平板由 taskMode 互斥显示对应栏，底部五槽任务栏是同一状态的镜像入口。 -->
-        <div v-if="!isStage" ref="taskBarEl" class="task-bar">
+        <div ref="taskBarEl" class="task-bar">
           <div class="task-switch" role="tablist" aria-label="选择要使用的功能">
             <button
               type="button"
@@ -261,7 +225,6 @@
              V4.4：work--task-* 驱动窄屏任务互斥；work--focus 驱动桌面单栏专注；
              work--recording 驱动录音中无关栏弱化。 -->
         <main
-          v-if="!isStage"
           class="work"
           :class="[
             `work--task-${taskMode}`,
@@ -439,7 +402,6 @@
              用 v-show 而非 v-if 切换，保留笔记生成结果与组件内状态；
              顶部任务切换按钮保留 out__tab--study 钩子类供回归脚本定位。 -->
         <section
-          v-if="!isStage"
           v-show="taskMode === 'study'"
           class="study-workspace"
           aria-label="课堂学习护航"
@@ -447,14 +409,14 @@
           <StudyPanel />
         </section>
 
-        <footer v-if="!isStage" class="app-footer">
+        <footer class="app-footer">
           <span>本工具仅用于辅助沟通，识别结果可能存在误差，请以对方原话为准。</span>
         </footer>
 
         <!-- 手机端底部五槽任务栏（V4.4）：听 / 说 / 中央录音 / 学 / 工具。
              与顶部 .task-switch 共享 taskMode；中央录音键先切到「听」再直达录音面板。
              桌面端不显示；抽屉打开时隐藏（抽屉内有完整工具菜单）。 -->
-        <nav v-if="!isStage && !drawerMode" class="mobar mobar--tasks" aria-label="任务切换与快捷操作">
+        <nav v-if="!drawerMode" class="mobar mobar--tasks" aria-label="任务切换与快捷操作">
           <button
             type="button"
             class="mobar__tab"
@@ -527,7 +489,6 @@
              保留 mobar__btn--sos 钩子类，审计脚本据此测量触控尺寸；
              抽屉打开时由工具菜单内的红色紧急入口承接。 -->
         <button
-          v-if="!isStage"
           type="button"
           class="mobar__sos-fab mobar__btn--sos"
           aria-label="打开紧急沟通卡"
@@ -636,6 +597,35 @@
                   <span class="tools-menu__arrow" aria-hidden="true">›</span>
                 </button>
 
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('vision')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                      <circle cx="12" cy="13.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>拍照读药 / 读单据</strong>
+                    <small>拍药盒、说明书或单据，大字整理并朗读</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
+                <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('translate')">
+                  <span class="tools-menu__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 5h7M7.5 3v2c0 4-1.8 7-5 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                      <path d="M5 9c1.6 2.6 4 4.6 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                      <path d="M13 20l3.5-9 3.5 9M14.3 16.5h4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="tools-menu__text">
+                    <strong>面对面翻译</strong>
+                    <small>外语译成中文并朗读，也支持中文译外语</small>
+                  </span>
+                  <span class="tools-menu__arrow" aria-hidden="true">›</span>
+                </button>
+
                 <button type="button" class="tools-menu__item" role="menuitem" @click="openToolsItem('escort')">
                   <span class="tools-menu__icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
@@ -697,6 +687,8 @@
                 @search="onSearchHistory"
                 @delete="onDeleteHistory"
               />
+              <VisionReader v-else-if="drawerMode === 'vision'" />
+              <TranslatePanel v-else-if="drawerMode === 'translate'" :source-text="transcript" />
             </div>
           </aside>
         </div>
@@ -740,7 +732,6 @@ import SoundWave from './components/SoundWave.vue'
 import AuthPanel from './components/AuthPanel.vue'
 import AccountBar from './components/AccountBar.vue'
 import AdminDashboard from './components/AdminDashboard.vue'
-import SubtitleStage from './components/SubtitleStage.vue'
 import ShareCard from './components/ShareCard.vue'
 import { BRAND } from './data/brand.js'
 import { fetchHistory, deleteRecord, confirmRecord } from './api/communication.js'
@@ -755,6 +746,8 @@ import ConversationBar from './components/ConversationBar.vue'
 import TermManager from './components/TermManager.vue'
 import CorrectionNote from './components/CorrectionNote.vue'
 import PlaybookPanel from './components/PlaybookPanel.vue'
+import VisionReader from './components/VisionReader.vue'
+import TranslatePanel from './components/TranslatePanel.vue'
 import CoachPanel from './components/CoachPanel.vue'
 import CallEscortPanel from './components/CallEscortPanel.vue'
 import StudyPanel from './components/StudyPanel.vue'
@@ -770,9 +763,6 @@ const CONSENT_KEY = 'ha_consent_v1'
 
 /** 登录用户信息的本地缓存键（后端以 Session 为准，此缓存仅用于避免首屏闪烁） */
 const AUTH_KEY = 'ha_user_v1'
-
-/** 显示模式本地键：normal(正常字幕版) | stage(大屏字幕版) */
-const VIEW_MODE_KEY = 'ha_view_mode_v1'
 
 /** 首次使用引导的本地存储键；引导文案有较大改动时可升版本号以重新提示 */
 const GUIDE_KEY = 'ha_guide_v1'
@@ -951,7 +941,11 @@ const DRAWER_TABS = [
   { key: 'history', label: '历史记录' }
 ]
 
-const DRAWER_TITLES = Object.fromEntries(DRAWER_TABS.map((t) => [t.key, t.label]))
+const DRAWER_TITLES = {
+  ...Object.fromEntries(DRAWER_TABS.map((t) => [t.key, t.label])),
+  vision: '拍照读药 / 读单据',
+  translate: '面对面翻译'
+}
 
 const drawerTitle = computed(() => (drawerMode.value === 'tools' ? '工具箱' : DRAWER_TITLES[drawerMode.value] || ''))
 
@@ -1019,7 +1013,7 @@ function onFabRecord () {
  * quickhelp/emergency 关抽屉后打开对应全局浮层。
  */
 function openToolsItem (key) {
-  if (key === 'playbook' || key === 'terms' || key === 'history') {
+  if (key === 'playbook' || key === 'terms' || key === 'history' || key === 'vision' || key === 'translate') {
     drawerMode.value = key
     return
   }
@@ -1054,9 +1048,17 @@ async function onAdoptFromDrawer (text) {
   talkPanel.value?.focusInput()
 }
 
-/** Esc 关闭抽屉 */
+/**
+ * 全局 Esc：抽屉开着时先关抽屉（避免一次 Esc 同时穿透两层）；
+ * 抽屉未开且大字模式开着时，Esc 等同点击「返回标准版」。
+ */
 function onDrawerKeydown (e) {
-  if (e.key === 'Escape' && drawerMode.value) closeDrawer()
+  if (e.key !== 'Escape') return
+  if (drawerMode.value) {
+    closeDrawer()
+    return
+  }
+  if (focusMode.value) toggleFocusMode()
 }
 
 /** 沟通记录总数（仅在未筛选时统计，用于个人中心使用概览） */
@@ -1094,10 +1096,6 @@ const recordTitle = computed(() => {
 })
 /** 是否正在校验会话（首屏加载态） */
 const authChecking = ref(true)
-/** 显示模式：normal | stage */
-const viewMode = ref('normal')
-
-const isStage = computed(() => viewMode.value === 'stage')
 
 /** 当前沟通设置：场景（M1）与识别语种（M4），持久化到本地 */
 const SETTINGS_KEY = 'ha_context_v1'
@@ -1223,7 +1221,6 @@ function onCoachResult (result) {
 }
 
 onMounted(() => {
-  restoreViewMode()
   restoreContext()
   restoreFocusMode()
   restoreTaskMode()
@@ -1373,27 +1370,6 @@ async function onNewConversation () {
   coachResult.value = null
 }
 
-/** 读取上次选择的显示模式（大屏字幕版偏好需持久化） */
-function restoreViewMode () {
-  try {
-    const saved = localStorage.getItem(VIEW_MODE_KEY)
-    if (saved === 'stage' || saved === 'normal') viewMode.value = saved
-  } catch (e) {
-    // 隐私模式等场景下读取失败可忽略，回落默认正常版
-  }
-}
-
-/** 切换显示模式并持久化 */
-function setViewMode (mode) {
-  if (mode !== 'stage' && mode !== 'normal') return
-  viewMode.value = mode
-  try {
-    localStorage.setItem(VIEW_MODE_KEY, mode)
-  } catch (e) {
-    // 写入失败不影响当前会话使用
-  }
-}
-
 /**
  * 启动流程：先用 /api/user/profile 校验服务端会话是否有效。
  * 有效则进入主界面并加载历史；无效（含未登录）则显示登录页。
@@ -1473,7 +1449,8 @@ async function onLogout () {
   coachMissed.value = []
   coachResult.value = null
   showConsent.value = false
-  setViewMode('normal')
+  // 退出登录时一并退出大字模式，避免下一账号停留在放大视图
+  if (focusMode.value) toggleFocusMode()
 }
 
 /** 清空中间栏展示的原文与摘要 */
@@ -1590,24 +1567,6 @@ async function onAdoptReply (text) {
   toastInfo('已填入「我说给对方听」，可直接朗读或修改')
 }
 
-/** 大屏字幕：翻到「更早」一条（列表按时间倒序，索引越大越早） */
-function stageOlder () {
-  const items = historyItems.value
-  if (!items.length) return
-  const idx = items.findIndex((it) => it.id === activeId.value)
-  const target = idx < 0 ? 0 : Math.min(idx + 1, items.length - 1)
-  onSelectHistory(items[target])
-}
-
-/** 大屏字幕：翻到「更新」一条 */
-function stageNewer () {
-  const items = historyItems.value
-  if (!items.length) return
-  const idx = items.findIndex((it) => it.id === activeId.value)
-  const target = idx < 0 ? 0 : Math.max(idx - 1, 0)
-  onSelectHistory(items[target])
-}
-
 /** 拉取当前登录用户的历史列表（后端已按时间倒序） */
 async function loadHistory () {
   if (!auth.value) return
@@ -1675,13 +1634,6 @@ function parseSummary (json) {
   padding: 0 clamp(20px, 4vw, 68px) 56px;
   max-width: 1560px;
   margin: 0 auto;
-}
-
-/* 大屏字幕版：去掉常规内边距，让舞台铺满视口 */
-.app--stage {
-  gap: 14px;
-  padding: 0;
-  max-width: none;
 }
 
 /* ============================================================
@@ -1864,12 +1816,24 @@ function parseSummary (json) {
   border-radius: var(--radius-pill);
 }
 
-/* 分段控件的图标：线性小图，统一 18px */
-.seg__icon {
-  width: 18px;
-  height: 18px;
+/* 大字模式按钮内的线性图标（进入=四角展开，退出=四角收拢） */
+.app-nav__focus-icon {
+  width: 17px;
+  height: 17px;
   flex: none;
-  fill: currentColor;
+}
+
+/* 大字模式激活态：按钮变为醒目的实心「返回标准版」，
+   保证用户在放大视图里一眼找得到退出入口，不依赖图标猜含义。 */
+.app-nav__item--focus-on,
+.app-nav__item--focus-on:hover {
+  color: #ffffff;
+  background-color: var(--c-primary-btn, #2f6bff);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-nav__item--focus-on:active:not(:disabled) {
+  background-color: var(--c-primary-dark, #1f4fd6);
 }
 
 /* ---------- 首屏加载态 ---------- */
@@ -2239,7 +2203,6 @@ function parseSummary (json) {
   gap: 20px;
 
   .app-nav,
-  .app-header__actions .seg,
   .work__side,
   .panel--replay,
   .app-footer {
@@ -2483,12 +2446,6 @@ function parseSummary (json) {
   }
 }
 
-/* 大屏模式下，横幅需贴着舞台留出内边距 */
-.app--stage .consent-banner,
-.app--stage .global-error {
-  margin: 14px clamp(14px, 3vw, 32px) 0;
-}
-
 /* ---------- 超宽屏（≥1800px）：放宽内容区，减少两侧空白 ----------
    实测 1920px 下内容区 1424px、两侧各留 248px，视觉重心偏左且浪费。
    放宽到 1680px 后内容区 1544px、两侧各 188px。
@@ -2613,21 +2570,9 @@ function parseSummary (json) {
   }
 
   .app-header__actions .app-nav__item--focus {
-    padding: 0 12px;
-  }
-
-  /* 分段控件只留图标：两个中文标签加起来 200px 以上，会把操作区挤爆 */
-  .seg__item {
-    flex: none;
     min-height: 40px;
-    padding: 0 12px;
-    font-size: 0;
-    gap: 0;
-  }
-
-  .seg__icon {
-    width: 20px;
-    height: 20px;
+    padding: 0 14px;
+    font-size: var(--fs-small);
   }
 
   /* 输出区 Tab：手机端整行均分并允许换行（含「电话护航」共 4 个），触控高度 40px */

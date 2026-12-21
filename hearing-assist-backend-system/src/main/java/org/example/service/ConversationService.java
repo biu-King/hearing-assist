@@ -39,7 +39,7 @@ public class ConversationService {
     public static final String STATUS_CLOSED = "CLOSED";
 
     /** 支持的场景标识 */
-    public static final List<String> SCENES = List.of("medical", "shopping", "transport", "government", "daily");
+    public static final List<String> SCENES = List.of("medical", "bank", "shopping", "delivery", "transport", "government", "daily");
 
     private final ConversationMapper conversationMapper;
     private final CommunicationRecordMapper recordMapper;
