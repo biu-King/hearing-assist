@@ -1458,6 +1458,191 @@ public class LLMService {
     }
 
     /**
+     * 电话沟通护航（循证调研 P0-2：接打电话以 58% 列听障用户最难独立完成事项首位）。
+     *
+     * 浏览器拿不到蜂窝通话音频，因此只覆盖 Web 可实现的两个环节：
+     *   stage=prep    拨打前：开场说明、IVR 菜单预判、必问问题、必记字段、文字渠道请求语；
+     *   stage=extract 挂机后：从粘贴的笔记/短信中抽取编号、金额、时限、待办与跟进文本。
+     * 模型不可用时 prep 走分场景静态模板，extract 走正则实体抽取，结果均带 _degraded，
+     * 前端必须让用户知道当前是规则降级结果。
+     *
+     * @param stage   prep / extract
+     * @param input   prep 时为通话目标；extract 时为通话笔记原文
+     * @param context prep 时的补充背景（单号/对方身份等），extract 不用
+     * @return 合法 JSON 字符串（永不抛给调用方）
+     */
+    public String callEscort(String stage, String input, String context) {
+        boolean prep = !"extract".equalsIgnoreCase(stage);
+        String safeInput = clip(input == null ? "" : input.trim(), prep ? 800 : 4000);
+        String safeContext = clip(context == null ? "" : context.trim(), 600);
+        if (safeInput.isEmpty()) {
+            return prep ? escortPrepFallback().toString() : escortExtractFallback("").toString();
+        }
+        String prompt = prep ? escortPrepPrompt(safeInput, safeContext) : escortExtractPrompt(safeInput);
+        try {
+            JSONObject parsed = parseJsonSafely(callWithCandidateFallback(safeInput, prompt));
+            if (parsed != null) {
+                return prep ? normalizeEscortPrep(parsed).toString() : normalizeEscortExtract(parsed).toString();
+            }
+            log.warn("电话护航返回内容不是合法 JSON，改用规则降级");
+        } catch (Exception e) {
+            log.warn("电话护航调用失败，返回降级结果: {}", describeError(e));
+        }
+        return prep ? escortPrepFallback().toString() : escortExtractFallback(safeInput).toString();
+    }
+
+    private String escortPrepPrompt(String goal, String context) {
+        return "你是帮助听障人士准备电话沟通的助手。用户要拨打或接听一通重要电话，通话目标是：「" + goal + "」。"
+                + (context.isEmpty() ? "" : "补充背景：「" + context + "」。")
+                + "浏览器无法采集蜂窝通话音频，你只做拨打前准备。请基于生活常识与用户目标预测这通电话的流程，"
+                + "严格只返回纯 JSON（不要 markdown 代码块），字段如下："
+                + "opening: 一句 20-50 字第一人称开场，主动说明自己是听障人士、电话里听不清、请对方放慢语速并把重要信息用短信或文字发送；"
+                + "menuPredictions: 对方语音菜单或前台典型引导的 3-5 条短句数组（例如「普通话服务请按 1」「请提供订单号」），每条不超过 30 字；"
+                + "questions: 用户必须问清的 4-6 个问题数组，每条都是可直接照读的完整问句，覆盖关键编号、办理时限、费用与下一步凭证；"
+                + "recordFields: 通话中必须逐字记录的 4-8 个字段名数组（例如 客服工号、办理截止时间）；"
+                + "textRequest: 一句不超过 60 字、可直接发送给客服或联系人的文字，请求改用短信或 App 文字沟通；"
+                + "tips: 2-3 条拨打策略数组（例如开免提并用另一台设备实时转写、准备纸笔逐字记录编号），每条不超过 40 字。"
+                + "不要编造用户未提供的具体单号、金额、日期；需要这些值时用「我的单号」这类占位说法。";
+    }
+
+    private String escortExtractPrompt(String notes) {
+        return "你是帮助听障人士整理电话沟通结果的助手。下面是用户在通话后粘贴的笔记、短信或转写片段，"
+                + "可能有错别字、口语化和顺序混乱：\n\"\"\"\n" + notes + "\n\"\"\"\n"
+                + "请只依据文本中真实出现的信息整理，严格只返回纯 JSON（不要 markdown 代码块），字段如下："
+                + "org: 对方机构或公司名称，没有则空字符串；"
+                + "ticketNo: 工号/单号/订单号/案件编号，没有则空字符串；"
+                + "amount: 涉及金额，保留原文数字与货币单位，没有则空字符串；"
+                + "deadline: 对方给出的时限或日期，没有则空字符串；"
+                + "contact: 回拨号码或其他联系方式，没有则空字符串；"
+                + "keyFacts: 3-6 条关键事实数组，每条不超过 50 字，必须来自原文；"
+                + "todos: 用户接下来要办的事的数组，1-6 条，每条不超过 50 字，动作明确并保留原文中的时限与编号；"
+                + "followUpText: 一段 100-200 字、可直接发送的跟进/确认/投诉文字，第一人称，包含已确认的编号、时限与诉求；"
+                + "信息不足的位置用【】提示用户补全，绝不允许虚构编号、金额或承诺。";
+    }
+
+    private JSONObject normalizeEscortPrep(JSONObject p) {
+        JSONObject o = new JSONObject();
+        String opening = clip(p.optString("opening", "").trim(), 120);
+        o.put("opening", opening.isEmpty() ? ESCORT_DEFAULT_OPENING : opening);
+        o.put("menuPredictions", normalizeStringArray(p.optJSONArray("menuPredictions"), 5, 40));
+        o.put("questions", normalizeStringArray(p.optJSONArray("questions"), 6, 100));
+        o.put("recordFields", normalizeStringArray(p.optJSONArray("recordFields"), 8, 20));
+        String textRequest = clip(p.optString("textRequest", "").trim(), 120);
+        o.put("textRequest", textRequest.isEmpty() ? ESCORT_DEFAULT_TEXT_REQUEST : textRequest);
+        o.put("tips", normalizeStringArray(p.optJSONArray("tips"), 3, 60));
+        o.put("_degraded", false);
+        return o;
+    }
+
+    private JSONObject normalizeEscortExtract(JSONObject p) {
+        JSONObject o = new JSONObject();
+        o.put("org", clip(p.optString("org", "").trim(), 60));
+        o.put("ticketNo", clip(p.optString("ticketNo", "").trim(), 60));
+        o.put("amount", clip(p.optString("amount", "").trim(), 40));
+        o.put("deadline", clip(p.optString("deadline", "").trim(), 60));
+        o.put("contact", clip(p.optString("contact", "").trim(), 40));
+        o.put("keyFacts", normalizeStringArray(p.optJSONArray("keyFacts"), 6, 60));
+        o.put("todos", normalizeStringArray(p.optJSONArray("todos"), 6, 80));
+        o.put("followUpText", clip(p.optString("followUpText", "").trim(), 500));
+        o.put("_degraded", false);
+        return o;
+    }
+
+    private static final String ESCORT_DEFAULT_OPENING =
+            "您好，我是听障人士，电话里听不太清，麻烦您语速慢一点，重要的编号、金额和时间请用短信发给我，谢谢。";
+    private static final String ESCORT_DEFAULT_TEXT_REQUEST =
+            "我是听障人士，电话沟通有困难，麻烦将重要信息通过短信或 App 文字消息发给我，感谢理解。";
+
+    /**
+     * 拨打前降级模板：模型不可用时仍按通话目标的关键词给场景化问题，
+     * 而不是返回一句「服务不可用」。模板只给通用流程，不涉及任何虚构事实。
+     */
+    private JSONObject escortPrepFallback() {
+        JSONObject o = new JSONObject();
+        o.put("opening", ESCORT_DEFAULT_OPENING);
+        // 不做关键词推断时给跨场景通用的一组菜单预判与问题，覆盖编号/时限/凭证三个高风险点
+        JSONArray menu = new JSONArray()
+                .put("欢迎致电，普通话服务请按 1")
+                .put("业务咨询请按 0 转人工")
+                .put("人工坐席忙，继续等待请稍候");
+        JSONArray questions = new JSONArray()
+                .put("请问本次业务的工单编号或受理编号是多少？")
+                .put("请告诉我具体的办理截止时间和所需材料。")
+                .put("涉及的费用或金额一共是多少？能否短信确认？")
+                .put("刚才说的处理结果和承诺时限，能发条短信给我吗？")
+                .put("如果到期未处理，我应该拨打哪个电话、报哪个编号跟进？");
+        JSONArray fields = new JSONArray()
+                .put("客服工号").put("工单/订单编号").put("金额").put("办理截止时间")
+                .put("对方机构名称").put("回拨电话");
+        JSONArray tips = new JSONArray()
+                .put("开免提，用另一台设备打开本工具实时转写")
+                .put("编号、金额、时间逐字记录并向对方复述确认")
+                .put("结束后立即粘贴短信或笔记，用「挂机后整理」生成跟进文本");
+        o.put("menuPredictions", menu);
+        o.put("questions", questions);
+        o.put("recordFields", fields);
+        o.put("textRequest", ESCORT_DEFAULT_TEXT_REQUEST);
+        o.put("tips", tips);
+        o.put("_degraded", true);
+        o.put("_degradedReason", "智能生成暂不可用，已提供通用电话准备模板");
+        return o;
+    }
+
+    /**
+     * 挂机后降级整理：纯正则抽取编号/金额/日期/电话，
+     * 再从包含动作关键词的句子里拼待办；不做任何语义推断，因此不会幻觉。
+     */
+    private JSONObject escortExtractFallback(String notes) {
+        String text = notes == null ? "" : notes;
+        JSONObject o = new JSONObject();
+        o.put("org", "");
+
+        java.util.regex.Matcher ticket = java.util.regex.Pattern
+                .compile("(?:工单号?|单号|订单号|案件编号|受理编号|编号)[是为：:\\s]*([A-Za-z0-9\\-]{5,})")
+                .matcher(text);
+        o.put("ticketNo", ticket.find() ? ticket.group(1) : "");
+
+        java.util.regex.Matcher amount = java.util.regex.Pattern
+                .compile("\\d+(?:\\.\\d{1,2})?\\s*(?:万元|元|块)").matcher(text);
+        o.put("amount", amount.find() ? amount.group().replaceAll("\\s+", "") : "");
+
+        java.util.regex.Matcher deadline = java.util.regex.Pattern
+                .compile("(?:\\d{4}\\s*[-/年]\\s*)?\\d{1,2}\\s*[-/月]\\s*\\d{1,2}\\s*[日号]?"
+                        + "|(?:今天|明天|后天|本周[一二三四五日天]?|下周[一二三四五日天]?|\\d+\\s*个?工作日)(?:[之前以内]+)?")
+                .matcher(text);
+        o.put("deadline", deadline.find() ? deadline.group().replaceAll("\\s+", "") : "");
+
+        java.util.regex.Matcher phone = java.util.regex.Pattern
+                .compile("1[3-9]\\d{9}|0\\d{2,3}-?\\d{7,8}").matcher(text);
+        o.put("contact", phone.find() ? phone.group() : "");
+
+        JSONArray facts = new JSONArray();
+        JSONArray todos = new JSONArray();
+        for (String rawLine : text.split("[\\r\\n。；;！!？?]+")) {
+            String line = rawLine.replaceAll("\\s+", " ").trim();
+            if (line.length() < 4) continue;
+            if (facts.length() < 6) facts.put(line.length() > 60 ? line.substring(0, 60) : line);
+            if (line.matches(".*(尽快|之前|以内|截止|记得|需要|重新|提交|还款|缴费|取药|复诊|办理|确认|联系|补交|上传).*")
+                    && todos.length() < 6) {
+                todos.put(line.length() > 80 ? line.substring(0, 80) : line);
+            }
+        }
+        o.put("keyFacts", facts);
+        o.put("todos", todos);
+
+        StringBuilder follow = new StringBuilder("【电话沟通跟进】您好，关于本次沟通，我记录的信息如下：");
+        if (!o.optString("ticketNo").isEmpty()) follow.append("编号 ").append(o.getString("ticketNo")).append("；");
+        if (!o.optString("deadline").isEmpty()) follow.append("时限 ").append(o.getString("deadline")).append("；");
+        if (!o.optString("amount").isEmpty()) follow.append("金额 ").append(o.getString("amount")).append("；");
+        follow.append("以上如有出入请以短信回复更正。我的诉求是：【请补充你要对方做的事】。"
+                + "因我是听障人士，后续请优先通过短信或文字消息联系，谢谢。");
+        o.put("followUpText", follow.toString());
+        o.put("_degraded", true);
+        o.put("_degradedReason", "智能整理暂不可用，以下为本地规则抽取，请逐字核对");
+        return o;
+    }
+
+    /**
      * 把模型返回的教练结果收敛成稳定结构：字段齐备、数组有界、单项有长上限。
      *
      * 模型偶尔会返回超长文本或非数组字段，直接透传会撑破前端布局，

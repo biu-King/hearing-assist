@@ -50,7 +50,7 @@
               <button class="app-nav__item" type="button" aria-flowto="drawer-panel" @click="openDrawer('terms', $event)">
                 我的词库
               </button>
-              <button class="app-nav__item" type="button" aria-flowto="drawer-panel" @click="openDrawer('history', $event)">
+              <button class="app-nav__item app-nav__item--history" type="button" aria-flowto="drawer-panel" @click="openDrawer('history', $event)">
                 历史记录
                 <span v-if="historyItems.length" class="app-nav__badge">{{ historyItems.length }}</span>
               </button>
@@ -60,7 +60,7 @@
               </button>
               <!-- 紧急卡放在导航最后但常驻可见：突发情况下用户只有一两秒的耐心，
                    从任何页面点一次就能全屏展示 -->
-              <button class="app-nav__item app-nav__item--sos" type="button" @click="emergencyOpen = true">
+              <button class="app-nav__item app-nav__item--sos" type="button" @click="emergencyOpen = true" aria-label="紧急沟通卡">
                 紧急卡
               </button>
             </nav>
@@ -301,6 +301,16 @@
                 >
                   分享卡
                 </button>
+                <!-- 循证创新 P0-2：电话沟通护航（拨打前预演→通话中协助→挂机后整理） -->
+                <button
+                  class="out__tab out__tab--escort"
+                  role="tab"
+                  type="button"
+                  :aria-selected="outputTab === 'escort'"
+                  @click="outputTab = 'escort'"
+                >
+                  电话护航
+                </button>
               </div>
 
               <div v-show="outputTab === 'coach'" role="tabpanel" aria-label="沟通教练">
@@ -322,6 +332,11 @@
               <div v-show="outputTab === 'share'" role="tabpanel" aria-label="分享卡">
                 <ShareCard :conversation-id="conversation.id || null" />
               </div>
+
+              <!-- 循证创新：电话沟通护航，独立于面对面会话，无需 conversationId -->
+              <div v-show="outputTab === 'escort'" role="tabpanel" aria-label="电话沟通护航">
+                <CallEscortPanel />
+              </div>
             </div>
           </div>
         </main>
@@ -333,6 +348,19 @@
         <!-- 手机端底部常驻操作条：顶栏滚出视野后，录音与历史仍一键可达。
              桌面端不显示（顶栏已有常驻入口），大屏版与抽屉打开时也不显示。 -->
         <nav v-if="!isStage && !drawerMode" class="mobar" aria-label="快捷操作">
+          <button
+            class="mobar__btn mobar__btn--sos"
+            type="button"
+            aria-label="打开紧急沟通卡"
+            @click="emergencyOpen = true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3.4 21.4 20H2.6L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+              <path d="M12 10v4.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              <circle cx="12" cy="17.1" r="1.15" fill="currentColor" stroke="none" />
+            </svg>
+            紧急
+          </button>
           <button
             class="mobar__btn mobar__btn--main"
             type="button"
@@ -476,6 +504,7 @@ import TermManager from './components/TermManager.vue'
 import CorrectionNote from './components/CorrectionNote.vue'
 import PlaybookPanel from './components/PlaybookPanel.vue'
 import CoachPanel from './components/CoachPanel.vue'
+import CallEscortPanel from './components/CallEscortPanel.vue'
 import ChecklistPanel from './components/ChecklistPanel.vue'
 import TranscriptTimeline from './components/TranscriptTimeline.vue'
 import EmergencyCard from './components/EmergencyCard.vue'
@@ -1620,6 +1649,27 @@ function parseSummary (json) {
       stroke-width: 1.8;
     }
   }
+
+  /* SOS 固定在拇指热区：基线审计发现「紧急卡」原在横滑导航最末端，
+     360px 下右缘 R500，用户必须发现并滑动导航才能找到，紧急场景不可接受。 */
+  .mobar__btn--sos {
+    flex: 0 0 auto;
+    padding: 0 14px;
+    color: #ffffff;
+    background-color: #b42318;
+    border-color: transparent;
+
+    svg {
+      width: 21px;
+      height: 21px;
+      fill: none;
+      stroke: currentColor;
+    }
+
+    &:active {
+      background-color: #912018;
+    }
+  }
 }
 
 /* ============================================================
@@ -2087,54 +2137,60 @@ function parseSummary (json) {
     display: none;
   }
 
-  /* 手机上顶栏导航换行独占一行，避免与品牌标识和操作区挤在一起 */
+  /* 手机端工具导航：历史与紧急卡已由底部 mobar 常驻承载，此处不再重复；
+     剩余「场景剧本 / 我的词库 / 求助短语」等分整行，全部一眼可见，
+     不再使用隐藏滚动条的横滑（基线审计：横滑末端的紧急卡 R500 被裁，SOS 不可发现）。 */
   .app-nav {
     order: 3;
     width: 100%;
     margin-top: 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    gap: 6px;
+    overflow: visible;
   }
 
-  .app-nav::-webkit-scrollbar {
+  .app-nav .app-nav__item--history,
+  .app-nav .app-nav__item--sos {
     display: none;
   }
 
-  .app-nav__item {
-    flex: none;
+  .app-nav .app-nav__item {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 6px;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.25;
   }
 
-  /* 操作区也独占一行，允许横向滚动：
-     录音 / 显示模式 / 大字模式 / 账户 四个控件在 414px 里放不下，
-     强行换行会把顶栏拉成四行。一行可滑动更接近手机工具栏的习惯。 */
+  /* 操作区独占一行但不再横滑：手机上录音由底部 mobar 常驻承载，
+     顶栏的重复录音按钮隐藏，给显示模式 / 大字模式 / 账户留出完整一行，
+     避免末端账户入口被裁切（基线审计：账户按钮 R398 > 360）。 */
   .app-header__actions {
     order: 2;
     width: 100%;
     margin-left: 0;
     gap: 8px;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: visible;
   }
 
-  .app-header__actions::-webkit-scrollbar {
+  .app-header__actions .quick-record {
     display: none;
   }
 
-  /* 录音是主操作，手机上也保留文字：
-     只留一个麦克风图标，用户分不清它是「录音」还是「语音输入」。 */
-  .quick-record {
-    padding: 0 14px;
+  .app-header__actions > * {
     flex: none;
   }
 
-  .quick-record span {
-    display: inline;
+  .app-header__actions .app-nav__item--focus {
+    padding: 0 12px;
   }
 
   /* 分段控件只留图标：两个中文标签加起来 200px 以上，会把操作区挤爆 */
   .seg__item {
     flex: none;
+    min-height: 40px;
     padding: 0 12px;
     font-size: 0;
     gap: 0;
@@ -2143,6 +2199,31 @@ function parseSummary (json) {
   .seg__icon {
     width: 20px;
     height: 20px;
+  }
+
+  /* 输出区 Tab：手机端整行均分并允许换行（含「电话护航」共 4 个），触控高度 40px */
+  .out__tabs {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-lg);
+  }
+
+  .out__tab {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+
+  /* 回放选择器（切换历史会话）原高仅 30px */
+  .replay-pick__select {
+    min-height: 40px;
+    max-width: 172px;
+  }
+
+  /* 抽屉底部留出 iPhone 安全区 */
+  .drawer__body {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
 
   /* 账户只留头像，名字在窄屏是纯占位 */

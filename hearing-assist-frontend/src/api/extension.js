@@ -67,6 +67,18 @@ export function fetchCoach (conversationId, scene) {
   return request('post', '/ext/coach', { conversationId, scene })
 }
 
+/**
+ * 电话沟通护航（循证 P0-2 创新）。
+ *
+ * 浏览器拿不到蜂窝通话音频，只覆盖「拨打前预演」与「挂机后整理」：
+ * @param {'prep'|'extract'} stage
+ * @param {{goal?:string, context?:string, notes?:string}} payload
+ * @returns {Promise<{stage:string, resultJson:string}>} resultJson 需调用方 JSON.parse
+ */
+export function fetchCallEscort (stage, payload = {}) {
+  return request('post', '/ext/call-escort', { stage, ...payload })
+}
+
 // ==================== 使用声明（第三方与模型披露） ====================
 
 /**

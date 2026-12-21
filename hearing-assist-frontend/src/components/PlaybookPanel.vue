@@ -246,6 +246,52 @@ function speak (text, index) {
   height: 14px;
 }
 
+/* 复选框热区 19px → 40px，视觉框保持原样（同 ChecklistPanel 方案）。
+   全断点生效：基线审计在 1440 桌面也检出 19×19，低于 WCAG 2.5.8 的 24px 下限；
+   热区透明扩大不改变视觉密度，桌面鼠标与触屏都受益。 */
+.play__check {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    margin-top: -6px;
+    border: 0;
+    background-color: transparent;
+  }
+
+  .play__check::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 19px;
+    height: 19px;
+    transform: translate(-50%, -50%);
+    background-color: transparent;
+    border: 1.5px solid var(--c-border-strong);
+    border-radius: var(--radius-xs);
+  }
+
+  .play__check[aria-checked='true'] {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .play__check[aria-checked='true']::before {
+    background-color: var(--c-primary-btn);
+    border-color: var(--c-primary-btn);
+  }
+
+  .play__check svg {
+    position: relative;
+    z-index: 1;
+  }
+
+@media (max-width: 767px) {
+  .play__item {
+    gap: 7px;
+  }
+}
+
 .play__text {
   font-size: var(--fs-body);
   line-height: 1.6;

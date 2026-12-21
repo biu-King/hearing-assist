@@ -174,6 +174,58 @@ public class ExtensionController {
         }
     }
 
+    // ==================== P0 创新：电话沟通护航 ====================
+
+    /**
+     * 电话沟通护航（循证调研 P0-2，证据：AAR×华为 2022 调研中 58% 听障用户把
+     * 「接打电话」列为最难独立完成事项之首）。
+     *
+     * 浏览器无权采集蜂窝通话音频，本接口不做实时通话字幕，只做两个 Web 可实现环节：
+     *   stage=prep    拨打前：生成开场说明 / 语音菜单预判 / 必问问题 / 必记字段 / 文字渠道请求语；
+     *   stage=extract 挂机后：把粘贴的笔记、短信或免提转写片段整理为结构化工单与跟进文本。
+     * 模型不可用时 LLMService 内部返回带 _degraded 的规则结果，接口仍返回 code=0。
+     *
+     * body: {stage:'prep'|'extract', goal?, context?, notes?}
+     * @return data: {stage, resultJson}
+     */
+    @PostMapping(value = "/call-escort", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> callEscort(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String stage = str(body.get("stage")).trim().toLowerCase();
+        boolean extract = "extract".equals(stage);
+        if (!extract && !"prep".equals(stage)) stage = "prep";
+
+        String input;
+        String context = "";
+        if (extract) {
+            input = str(body.get("notes")).trim();
+            if (input.isEmpty()) return fail(result, "请先粘贴通话笔记、短信或转写内容");
+            if (input.length() > 4000) input = input.substring(0, 4000);
+        } else {
+            input = str(body.get("goal")).trim();
+            if (input.isEmpty()) return fail(result, "请先填写这通电话要办什么事");
+            if (input.length() > 800) input = input.substring(0, 800);
+            context = str(body.get("context")).trim();
+            if (context.length() > 600) context = context.substring(0, 600);
+        }
+        try {
+            String resultJson = llmService.callEscort(stage, input, context);
+            JSONObject data = new JSONObject();
+            data.put("stage", stage);
+            // 与 coach 接口一致：JSON 以字符串透传并经过敏感字段清洗，由前端解析渲染
+            data.put("resultJson", UserFacingError.sanitizePayload(resultJson));
+            logService.record(LogService.ACTOR_USER, uid, null,
+                    extract ? "CALL_ESCORT_EXTRACT" : "CALL_ESCORT_PREP",
+                    extract ? "电话护航·挂机后整理" : "电话护航·拨打前预演");
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("电话沟通护航异常", e);
+            return fail(result, UserFacingError.of(e, "生成失败，请稍后重试或使用内置模板"));
+        }
+    }
+
     // ==================== F1 表达预测 ====================
 
     /**

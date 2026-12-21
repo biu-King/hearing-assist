@@ -22,11 +22,95 @@
       </div>
 
       <div class="ec__actions">
+        <button class="ec__btn ec__btn--danger" type="button" @click="openSms">
+          短信报警 / 无声求助
+        </button>
         <button class="ec__btn ec__btn--primary" type="button" :disabled="!speakText" @click="speak">
           朗读给旁边的人听
         </button>
         <button class="ec__btn" type="button" @click="mode = 'edit'">编辑</button>
         <button class="ec__btn" type="button" @click="close">关闭</button>
+      </div>
+    </template>
+
+    <!-- 短信求助态：循证 P0-1（12110 公益短信报警 + 定位五要素），不自动发送，由用户确认 -->
+    <template v-else-if="mode === 'sms'">
+      <div class="ec__bar">
+        <h2 id="ec-title" class="ec__title">无声短信求助</h2>
+        <button class="ec__close" type="button" aria-label="返回卡面" @click="mode = 'view'">×</button>
+      </div>
+
+      <div class="ec__body ec-sms">
+        <p class="ec-sms__warn">
+          12110 是全国统一的公益短信报警号码，属于 110 的辅助（非紧急主）渠道，响应可能延迟；情况危急时请同时请身边人拨打 110 / 120。本工具只生成短信草稿，不会自动发送。
+        </p>
+
+        <div class="ec-sms__row">
+          <span class="ec-sms__label">① 求助类型</span>
+          <div class="ec-sms__chips">
+            <button
+              v-for="t in SMS_TYPES"
+              :key="t.key"
+              type="button"
+              class="ec-sms__chip"
+              :aria-pressed="smsType === t.key"
+              @click="smsType = t.key"
+            >{{ t.label }}</button>
+          </div>
+        </div>
+
+        <div class="ec-sms__row">
+          <span class="ec-sms__label">② 发送对象</span>
+          <div class="ec-sms__chips">
+            <button
+              type="button"
+              class="ec-sms__chip"
+              :aria-pressed="targetKind === '12110'"
+              @click="targetKind = '12110'"
+            >12110 短信报警（公安）</button>
+            <button
+              type="button"
+              class="ec-sms__chip"
+              :aria-pressed="targetKind === 'contact'"
+              :disabled="!contactDigits"
+              @click="chooseContact"
+            >紧急联系人{{ form.contactPhone ? ' ' + form.contactPhone : '（卡面未填写电话）' }}</button>
+          </div>
+        </div>
+
+        <div class="ec-sms__row">
+          <span class="ec-sms__label">③ 事发地址（五要素：地点）</span>
+          <textarea
+            v-model="manualAddress"
+            class="ec__input ec__input--area"
+            rows="2"
+            placeholder="例如：XX 路 XX 号 XX 小区 3 栋 2 单元门口"
+          ></textarea>
+          <button type="button" class="ec-sms__loc" @click="locate">{{ locState }}</button>
+        </div>
+
+        <div class="ec-sms__row">
+          <span class="ec-sms__label">④ 现场情况（五要素：事件 + 现场）</span>
+          <textarea
+            v-model="sceneDetail"
+            class="ec__input ec__input--area"
+            rows="3"
+            placeholder="例如：突发胸痛呼吸困难；或交通事故有人受伤；嫌疑人是否还在现场、有无凶器……"
+          ></textarea>
+        </div>
+
+        <div class="ec-sms__preview">
+          <div class="ec-sms__preview-head">短信草稿预览（自动补齐时间、地点、事件、人物、现场；急救类自动带入病史）</div>
+          <p class="ec-sms__msg">{{ smsMessage }}</p>
+        </div>
+      </div>
+
+      <div class="ec__actions">
+        <a class="ec__btn ec__btn--danger" :href="smsHref" @click="onSmsOpen">打开短信应用并填入</a>
+        <button class="ec__btn ec__btn--primary" type="button" @click="copySms">
+          {{ copied ? '✓ 已复制，去短信粘贴' : '复制短信全文' }}
+        </button>
+        <button class="ec__btn" type="button" @click="mode = 'view'">返回卡面</button>
       </div>
     </template>
 
@@ -175,6 +259,152 @@ async function save () {
 function speak () {
   if (!speakText.value) return
   speakSmart(speakText.value, { voice: 'female', speed: 'slow', browserRate: 0.9, source: 'talkback' })
+}
+
+/* ==================== 无声短信求助（循证 P0-1） ====================
+   证据：AAR×华为 2022 调研中 34% 听障用户把紧急求助列为最难事项第二位；
+   新华网/广州公安公开指引要求短信报警包含地址、时间、事件、人物、现场五要素。
+   纯 Web 限制：不能后台发短信、不能保证唤起短信应用成功，因此始终提供复制兜底，
+   且只生成草稿、由用户本人点击发送，避免任何「自动报警」的误导。 */
+const SMS_TYPES = [
+  { key: 'medical', label: '突发疾病/急救' },
+  { key: 'accident', label: '交通事故/受伤' },
+  { key: 'danger', label: '人身安全/正在发生危险' },
+  { key: 'fire', label: '火灾/燃气泄漏' },
+  { key: 'other', label: '其他紧急情况' }
+]
+
+const smsType = ref('medical')
+const targetKind = ref('12110')
+const manualAddress = ref('')
+const sceneDetail = ref('')
+const coords = ref(null)
+const locState = ref('获取当前定位（推荐，仍可手动补充门牌）')
+const copied = ref(false)
+let copyTimer = null
+
+/** 从紧急卡联系人字段中提取手机号/座机，提取不到则禁用联系人通道 */
+const contactDigits = computed(() => {
+  const m = String(form.contactPhone || '').match(/1[3-9]\d{9}|0\d{2,3}-?\d{7,8}/)
+  return m ? m[0] : ''
+})
+
+function openSms () {
+  mode.value = 'sms'
+}
+
+function chooseContact () {
+  if (contactDigits.value) targetKind.value = 'contact'
+}
+
+function locate () {
+  if (!('geolocation' in navigator)) {
+    locState.value = '当前浏览器不支持定位，请手动填写地址'
+    return
+  }
+  locState.value = '正在定位…'
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      coords.value = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        acc: Math.round(pos.coords.accuracy || 0)
+      }
+      locState.value = `✓ 已定位（精度约 ${coords.value.acc} 米），建议补充门牌号`
+      try { navigator.vibrate && navigator.vibrate(80) } catch { /* 不支持震动时忽略 */ }
+    },
+    () => {
+      coords.value = null
+      locState.value = '定位失败或被拒绝，请直接手动填写详细地址'
+    },
+    { enableHighAccuracy: true, timeout: 9000, maximumAge: 30000 }
+  )
+}
+
+function formatNow () {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+const addressText = computed(() => {
+  const parts = []
+  if (manualAddress.value.trim()) parts.push(manualAddress.value.trim())
+  if (coords.value) {
+    const c = coords.value
+    // 高德 URI 支持 wgs84 坐标自动转换，国内手机打开更稳定；同时保留原始经纬度供 110 定位
+    parts.push(`定位${c.lat.toFixed(6)},${c.lng.toFixed(6)}（精度约${c.acc}米）`
+      + `https://uri.amap.com/marker?position=${c.lng},${c.lat}&coordinate=wgs84&callnative=0`)
+  }
+  return parts.join('；')
+})
+
+/** 五要素短信草稿：时间/地点/事件/人物/现场，急救类追加血型、过敏、用药、病史 */
+const smsMessage = computed(() => {
+  const t = SMS_TYPES.find((x) => x.key === smsType.value) || SMS_TYPES[0]
+  const name = String(form.name || '').trim()
+  const age = String(form.age || '').trim()
+  const who = [name || '一名听障人士', age].filter(Boolean).join('，')
+  const lines = [
+    '【紧急求助·我是听障人士，无法语音通话】',
+    `时间：${formatNow()}`,
+    `地点：${addressText.value || '【请填写具体地址：区/路/小区/楼栋门牌】'}`,
+    `事件：${t.label}`,
+    `人物：${who}，有听力障碍，不能接听电话。`,
+    `现场：${sceneDetail.value.trim() || '【请补充：伤员情况、嫌疑人是否在现场等】'}`
+  ]
+  if (smsType.value === 'medical') {
+    const med = []
+    if (String(form.blood || '').trim()) med.push('血型' + String(form.blood).trim())
+    if (String(form.allergies || '').trim()) med.push('过敏史：' + String(form.allergies).trim())
+    if (String(form.medications || '').trim()) med.push('长期用药：' + String(form.medications).trim())
+    if (String(form.conditions || '').trim()) med.push('病史：' + String(form.conditions).trim())
+    if (med.length) lines.push('急救参考：' + med.join('；'))
+  }
+  if (targetKind.value === 'contact' && contactDigits.value) {
+    lines.push(`（请同时协助联系紧急联系人：${String(form.contactName || '家属').trim()} ${contactDigits.value}）`)
+  }
+  lines.push('如需回话请发短信，谢谢！')
+  return lines.join('\n')
+})
+
+const smsTarget = computed(() =>
+  targetKind.value === 'contact' && contactDigits.value ? contactDigits.value : '12110'
+)
+
+const smsHref = computed(() => `sms:${smsTarget.value}?body=${encodeURIComponent(smsMessage.value)}`)
+
+async function copySms () {
+  const text = smsMessage.value
+  let ok = false
+  try {
+    await navigator.clipboard.writeText(text)
+    ok = true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+    } catch {
+      ok = false
+    }
+  }
+  if (ok) {
+    copied.value = true
+    try { navigator.vibrate && navigator.vibrate(60) } catch { /* 忽略 */ }
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copied.value = false }, 2200)
+  }
+}
+
+function onSmsOpen () {
+  // 部分浏览器对 sms: 链接无任何反馈，提示用户失败时走复制
+  try { navigator.vibrate && navigator.vibrate([50, 40, 50]) } catch { /* 忽略 */ }
 }
 
 function close () {
@@ -388,5 +618,117 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
   margin: 0;
   font-size: 14px;
   color: #ffd166;
+}
+
+/* ---------- 短信求助态 ---------- */
+.ec__btn--danger {
+  color: #ffffff;
+  background-color: #c1121f;
+  border-color: #c1121f;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    background-color: #a50f1b;
+  }
+}
+
+.ec-sms {
+  gap: 14px;
+}
+
+.ec-sms__warn {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.65;
+  color: #0b0d10;
+  background-color: #ffd166;
+  border-radius: 12px;
+}
+
+.ec-sms__row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ec-sms__label {
+  font-size: 15px;
+  font-weight: 800;
+  color: #c9d1d9;
+}
+
+.ec-sms__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ec-sms__chip {
+  min-height: 44px;
+  padding: 9px 15px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  border-radius: 999px;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    color: #0b0d10;
+    background-color: #ffd166;
+    border-color: #ffd166;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.ec-sms__loc {
+  min-height: 46px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0b0d10;
+  background-color: #7dd3fc;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+
+  &:active {
+    background-color: #38bdf8;
+  }
+}
+
+.ec-sms__preview {
+  padding: 12px 14px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px dashed rgba(255, 255, 255, 0.38);
+  border-radius: 12px;
+}
+
+.ec-sms__preview-head {
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #9fb0c0;
+}
+
+.ec-sms__msg {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #ffffff;
 }
 </style>

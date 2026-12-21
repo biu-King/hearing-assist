@@ -398,7 +398,8 @@ watch(() => props.scene, () => loadSceneTemplate(), { immediate: true })
 
 .tpl__btn {
   margin-left: 8px;
-  min-height: 28px;
+  /* 桌面端也守住 34px 命中高度（scoped 特异性高于全局补丁，必须在此生效） */
+  min-height: 34px;
   padding: 0 10px;
   font-family: inherit;
   font-size: var(--fs-tiny);
@@ -581,6 +582,58 @@ watch(() => props.scene, () => loadSceneTemplate(), { immediate: true })
 }
 
 .row__check svg { width: 13px; height: 13px; }
+
+/* 复选框热区扩到 40×40（手机+平板触控区间 ≤1024px）：视觉框仍为 18px，居中绘制在透明大按钮上。
+   基线审计：原按钮仅 18×18，位于清单每一行最左，单手点选极易误触相邻行。 */
+@media (max-width: 1024px) {
+  .row__check {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    margin-top: -7px; /* 抵消按钮加高带来的首行下沉，保持视觉框与文字对齐 */
+    border: 0;
+    background-color: transparent;
+  }
+
+  .row__check::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    transform: translate(-50%, -50%);
+    background-color: transparent;
+    border: 1.5px solid var(--c-border-strong);
+    border-radius: var(--radius-xs);
+  }
+
+  .row__check[aria-checked='true'] {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .row__check[aria-checked='true']::before {
+    background-color: var(--c-primary-btn);
+    border-color: var(--c-primary-btn);
+  }
+
+  .row__check svg {
+    position: relative;
+    z-index: 1;
+  }
+
+  .tpl__btn {
+    min-height: 40px;
+  }
+}
+
+/* 手机端清单行间距更紧凑 */
+@media (max-width: 767px) {
+  .row {
+    gap: 6px;
+  }
+}
 
 .row__text {
   font-size: var(--fs-body);

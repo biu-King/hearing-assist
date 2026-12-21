@@ -1013,3 +1013,62 @@ ul {
     display: none;
   }
 }
+
+/* ============================================================
+   v8 手机端响应式加固（2026-12-21 多视口基线审计驱动）
+   只在 ≤767px 下调字号节奏；桌面/平板 token 保持不变，
+   避免影响已验收的大屏视觉。
+   ============================================================ */
+@media (max-width: 767px) {
+  :root {
+    --fs-display: 30px; /* 原 48px 在 360px 宽下导致标题异常折行 */
+    --fs-h1: 27px;
+    --fs-h2: 22px;
+    --fs-h3: 19px;
+    --fs-xl: 25px;
+    --fs-large: 19px;
+    --fs-body: 16px; /* 阅读舒适下限，同时等于 iOS 防聚焦放大阈值 */
+    --fs-small: 14px;
+    --fs-tiny: 12.5px;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* 文本类控件保持 ≥16px，避免 iPhone 聚焦时自动放大整个页面（checkbox/按钮不在此列） */
+  input[type='text'],
+  input[type='search'],
+  input[type='password'],
+  input[type='email'],
+  input[type='number'],
+  input[type='tel'],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ============================================================
+   v9 平板/触控区间补强（≤1024px，2026-12-21 二轮审计）
+   桌面鼠标端保持原紧凑密度；仅放大高频控件命中高度。
+   ============================================================ */
+@media (max-width: 1024px) {
+  .seg__item {
+    min-height: 40px;
+  }
+
+  .out__tab {
+    min-height: 40px;
+  }
+
+  .vad-toggle__select,
+  .replay-pick__select {
+    min-height: 38px;
+  }
+
+  .replay-pick__select {
+    max-width: 220px;
+  }
+}
+

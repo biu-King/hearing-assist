@@ -712,6 +712,24 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 手机端：VAD 开关与灵敏度选择器触控高度补齐到 40px（基线审计：原 34px） */
+@media (max-width: 767px) {
+  .vad-toggle__switch {
+    min-height: 40px;
+    padding: 6px 0;
+  }
+
+  .vad-toggle__switch input {
+    width: 22px;
+    height: 22px;
+  }
+
+  .vad-toggle__select {
+    flex: 1 1 150px;
+    min-height: 40px;
+  }
+}
+
 .hint {
   font-size: var(--fs-small);
   line-height: 1.6;

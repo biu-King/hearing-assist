@@ -181,4 +181,59 @@ onMounted(async () => {
   gap: 16px;
   justify-content: flex-end;
 }
+
+/* 手机端改为底部大卡片：标题/操作区固定，正文单独滚动。
+   基线审计：360×800 下「我已知晓并同意」按钮位于 Y=1144，首屏完全不可见。 */
+@media (max-width: 767px) {
+  .consent {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .consent__box {
+    width: 100%;
+    max-height: 94vh;
+    gap: 14px;
+    padding: 20px 18px calc(14px + env(safe-area-inset-bottom));
+    overflow: hidden; /* 滚动交给 .consent__body，保证操作按钮常驻 */
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .consent__title {
+    flex: none;
+    font-size: var(--fs-h3);
+    line-height: 1.3;
+  }
+
+  .consent__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .consent__note {
+    padding: 10px 12px;
+    font-size: var(--fs-small);
+  }
+
+  .consent__actions {
+    flex: none;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--c-border);
+  }
+
+  .consent__actions .btn {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 48px;
+  }
+}
 </style>

@@ -201,6 +201,16 @@ const durationText = computed(() => {
 
 .conv__turns { font-weight: 600; }
 
+/* 手机端：元信息允许正常折行。
+   父级 .conv__meta 的 nowrap+ellipsis 会把「· 用时 8 小时」裁到视口外
+   （基线审计：duration 右缘 R471 > 360），窄屏改为两行完整展示。 */
+@media (max-width: 767px) {
+  .conv__meta {
+    white-space: normal;
+    line-height: 1.5;
+  }
+}
+
 .conv__btn {
   min-height: 40px;
   padding: 0 16px;
