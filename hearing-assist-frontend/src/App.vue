@@ -255,6 +255,16 @@
                 </label>
               </h2>
               <TranscriptTimeline :records="sessionRecords" :active-id="activeId" />
+              <!-- 学习护航二期：把本次沟通/课堂的整段转写一键送入右栏「学习护航」整理成笔记 -->
+              <button
+                type="button"
+                class="replay-study-btn"
+                :disabled="!canSendToStudy"
+                @click="sendSessionToStudy"
+              >
+                <span aria-hidden="true">📚</span>
+                把{{ sessionRecords.length ? `本次 ${sessionRecords.length} 轮转写` : '当前转写' }}整理成学习笔记
+              </button>
             </div>
           </div>
 
@@ -311,6 +321,16 @@
                 >
                   电话护航
                 </button>
+                <!-- 听障学生学习增效王牌：课堂转写→结构化笔记/作业卡/复习卡/提问话术 -->
+                <button
+                  class="out__tab out__tab--study"
+                  role="tab"
+                  type="button"
+                  :aria-selected="outputTab === 'study'"
+                  @click="outputTab = 'study'"
+                >
+                  学习护航
+                </button>
               </div>
 
               <div v-show="outputTab === 'coach'" role="tabpanel" aria-label="沟通教练">
@@ -336,6 +356,11 @@
               <!-- 循证创新：电话沟通护航，独立于面对面会话，无需 conversationId -->
               <div v-show="outputTab === 'escort'" role="tabpanel" aria-label="电话沟通护航">
                 <CallEscortPanel />
+              </div>
+
+              <!-- 学习护航：课堂/网课转写结构化为笔记、作业卡、复习卡与提问话术 -->
+              <div v-show="outputTab === 'study'" role="tabpanel" aria-label="课堂学习护航">
+                <StudyPanel />
               </div>
             </div>
           </div>
@@ -505,6 +530,8 @@ import CorrectionNote from './components/CorrectionNote.vue'
 import PlaybookPanel from './components/PlaybookPanel.vue'
 import CoachPanel from './components/CoachPanel.vue'
 import CallEscortPanel from './components/CallEscortPanel.vue'
+import StudyPanel from './components/StudyPanel.vue'
+import { handoffToStudy } from './utils/studyHandoff.js'
 import ChecklistPanel from './components/ChecklistPanel.vue'
 import TranscriptTimeline from './components/TranscriptTimeline.vue'
 import EmergencyCard from './components/EmergencyCard.vue'
@@ -842,6 +869,34 @@ async function loadSessionRecords (opts = {}) {
       sessionRecordsConvId.value = null
     }
   }
+}
+
+/** 「整理成学习笔记」需要至少 20 字转写：回放记录优先，其次当前回显的单条原文 */
+const canSendToStudy = computed(() => {
+  const fromRecords = sessionRecords.value
+    .map((r) => (r.transcript || '').trim())
+    .filter(Boolean)
+    .join('\n')
+  return fromRecords.length >= 20 || (transcript.value || '').trim().length >= 20
+})
+
+/**
+ * 学习护航二期入口：把沟通回放里的整段转写合并后经 studyHandoff 交给 StudyPanel，
+ * 同时切到右栏「学习护航」tab。不自动发请求——课堂稿可能需要先改标题/删闲聊。
+ */
+function sendSessionToStudy () {
+  const fromRecords = sessionRecords.value
+    .map((r) => (r.transcript || '').trim())
+    .filter(Boolean)
+    .join('\n')
+  const text = fromRecords.length >= 20 ? fromRecords : (transcript.value || '')
+  const ok = handoffToStudy(text, '', 'replay')
+  if (!ok) {
+    toastWarn('还没有足够的转写内容（至少 20 字），可以先录一段音，或在学习护航里直接粘贴课堂稿')
+    return
+  }
+  outputTab.value = 'study'
+  toastSuccess('已把转写送入「学习护航」，确认内容后点击「生成课堂笔记」')
 }
 
 /** 教练给出的待落实事项：同步到核对清单面板 */
@@ -1725,12 +1780,21 @@ function parseSummary (json) {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  /* 五个页签（含学习护航）在窄右栏允许换行，避免横向溢出 */
+  flex-wrap: wrap;
   width: fit-content;
+  max-width: 100%;
   padding: 3px;
   margin-bottom: 18px;
   background-color: var(--c-surface-sunken);
   border: 1px solid var(--c-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 1180px) {
+  .out__tab {
+    padding: 0 11px;
+  }
 }
 
 .out__tab {
@@ -1797,6 +1861,48 @@ function parseSummary (json) {
   &:hover {
     color: var(--c-text);
     border-bottom-color: var(--c-text-sub);
+  }
+}
+
+/* 「把转写整理成学习笔记」入口：与学习护航主色呼应的描边按钮 */
+.replay-study-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: #0a7a55;
+  background-color: rgba(14, 159, 110, 0.08);
+  border: 1px solid rgba(14, 159, 110, 0.45);
+  border-radius: var(--radius-md, 12px);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background-color: rgba(14, 159, 110, 0.14);
+    border-color: #0e9f6e;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  &:disabled {
+    color: var(--c-text-disabled, #9aa4b2);
+    background-color: var(--c-surface-sunken, #f3f5f7);
+    border-color: var(--c-border, #e3e7ec);
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(14, 159, 110, 0.35);
+    outline-offset: 2px;
   }
 }
 

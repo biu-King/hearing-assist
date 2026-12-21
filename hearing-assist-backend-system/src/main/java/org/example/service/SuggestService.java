@@ -37,23 +37,25 @@ import java.util.concurrent.TimeoutException;
  *
  * 1. 上文候选（L2）：从当前会话最近几轮记录里取出「核心诉求」，
  *    拼成可直接说出口的确认句——内容全部来自真实记录，零编造风险。
- * 2. 模型候选（L3）：带上场景与上文调用大模型，硬超时 3 秒，
- *    超时/失败一律静默降级，绝不让输入框等模型。
+ * 2. 模型候选（L3）：带上场景与上文调用大模型，硬超时 6.5 秒；
+ *    本地候选先展示，模型超时/失败再静默降级，绝不让输入框被模型阻塞。
  *
- * 结果按「场景 + 输入」缓存 5 分钟：同一个词被反复打出时不重复消耗额度，
- * 这也是本项目「最大限度节省 token」的硬要求。
+ * 成功结果按「用户 + 场景 + 输入」缓存 5 分钟，降级结果只缓存 20 秒：
+ * 既避免同一个词反复消耗额度，也允许短暂上游抖动后较快自动恢复。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SuggestService {
 
-    /** 候选缓存有效期：5 分钟，与任务书约定一致 */
+    /** 成功候选缓存有效期：5 分钟，与任务书约定一致 */
     private static final long CACHE_TTL_MS = 5 * 60 * 1000L;
+    /** 降级结果只短缓存，避免一次网络抖动后 5 分钟内都不给模型重试机会 */
+    private static final long DEGRADED_CACHE_TTL_MS = 20 * 1000L;
     /** 缓存条数上限，超过直接清空（内存远比重复调模型便宜） */
     private static final int CACHE_MAX = 500;
-    /** 模型层硬超时，超过就降级 */
-    private static final long MODEL_TIMEOUT_MS = 3000L;
+    /** 模型层硬超时：实测 glm-4-flash 长候选约 2.8-3.1s，3s 会在临界抖动时误降级 */
+    private static final long MODEL_TIMEOUT_MS = 6500L;
 
     /** 场景 key → 中文标签，提示词里不出现英文 key，模型才不会把场景当变量名 */
     private static final Map<String, String> SCENE_LABELS = Map.of(
@@ -100,14 +102,16 @@ public class SuggestService {
             new Rule(List.of("transport"), new String[]{"怎么", "在哪", "站", "车", "地铁"}, new String[]{
                     "请问去这个地方怎么走？",
                     "麻烦您到站的时候提醒我一下，谢谢。"}),
-            new Rule(List.of("government"), new String[]{"材", "办", "流程", "表"}, new String[]{
+            new Rule(List.of("government"), new String[]{"医保", "报销", "社保", "异地", "备案", "材", "办", "流程", "表"}, new String[]{
+                    "请问医保报销需要准备哪些材料？",
+                    "我想办理异地就医备案，请问流程是什么？",
                     "我需要办理这个业务，要带哪些材料？",
                     "这个要多久能办好？"}));
 
     private final Map<String, Entry> cache = new ConcurrentHashMap<>();
 
     /** 模型调用单独线程池：超时后可取消，不占用 Web 请求线程 */
-    private final ExecutorService pool = Executors.newFixedThreadPool(2, r -> {
+    private final ExecutorService pool = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "suggest-llm");
         t.setDaemon(true);
         return t;
@@ -145,7 +149,8 @@ public class SuggestService {
         // 缓存键必须带用户：个性化排序是「按人」的，跨用户共用会把别人的偏好算到头上
         String cacheKey = userId + "|" + sceneKey + "|" + input;
         Entry cached = cache.get(cacheKey);
-        if (cached != null && System.currentTimeMillis() - cached.at() < CACHE_TTL_MS) {
+        long cacheTtl = cached != null && cached.degraded() ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS;
+        if (cached != null && System.currentTimeMillis() - cached.at() < cacheTtl) {
             return new Result(cached.candidates(), cached.degraded());
         }
 

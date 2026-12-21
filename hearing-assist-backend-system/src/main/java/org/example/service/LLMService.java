@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1552,6 +1553,355 @@ public class LLMService {
             "您好，我是听障人士，电话里听不太清，麻烦您语速慢一点，重要的编号、金额和时间请用短信发给我，谢谢。";
     private static final String ESCORT_DEFAULT_TEXT_REQUEST =
             "我是听障人士，电话沟通有困难，麻烦将重要信息通过短信或 App 文字消息发给我，感谢理解。";
+
+    /**
+     * 课堂学习护航模块（电话护航降级模板见本类后部 escortPrepFallback）。
+     * 课堂转写会被结构化为大纲、知识点、作业卡、复习卡与提问话术；模型不可用时走规则抽取降级。
+     */
+    /**
+     * 课堂学习护航（听障学生学习增效 MVP）：把课堂/讲座/网课转写或粘贴笔记，
+     * 结构化成可复习的学习资产。
+     *
+     * 输出契约（前端 StudyPanel.vue 按此渲染）：
+     * title/summary/outline/keyPoints/assignments[{task,due}]/questions/
+     * reviewCards[{q,a}]/askTeacher，以及 _degraded 标记。
+     * 模型不可用或返回非法 JSON 时走规则抽取降级，用户至少能拿到按原文整理的要点。
+     *
+     * @param text  课堂转写/笔记原文（调用方已限长）
+     * @param title 用户选填的课程标题（可为空）
+     * @return 合法 JSON 字符串（永不抛给调用方）
+     */
+    public String studyNotes(String text, String title) {
+        String safeText = clip(text == null ? "" : text.trim(), 12000);
+        String safeTitle = clip(title == null ? "" : title.trim(), 80);
+        if (safeText.length() < 20) {
+            return studyNotesFallback(safeText, safeTitle).toString();
+        }
+        try {
+            JSONObject parsed = parseJsonSafely(callWithCandidateFallback(safeText, studyNotesPrompt(safeText, safeTitle)));
+            if (parsed != null) {
+                return normalizeStudyNotes(parsed, safeTitle).toString();
+            }
+            log.warn("课堂学习笔记返回内容不是合法 JSON，改用规则降级");
+        } catch (Exception e) {
+            log.warn("课堂学习笔记调用失败，返回降级结果: {}", describeError(e));
+        }
+        return studyNotesFallback(safeText, safeTitle).toString();
+    }
+
+    private String studyNotesPrompt(String notes, String title) {
+        return "你是专门帮助听障学生的课堂学习助理。听障学生听课要同时看字幕、辨认口型和记录，"
+                + "比普通学生更容易遗漏连贯讲解。下面是这节课的实时转写或课后粘贴笔记（可能含错别字、口语重复、无标点）：\n"
+                + (title.isEmpty() ? "" : "课程标题：「" + title + "」\n")
+                + "\"\"\"\n" + notes + "\n\"\"\"\n"
+                + "请只依据上面文本中真实出现的内容整理，绝不允许虚构教师没讲过的知识点、作业或日期。"
+                + "严格只返回纯 JSON（不要 markdown 代码块），字段如下："
+                + "title: 不超过 30 字的课题；若给了课程标题就优先使用；"
+                + "summary: 80-160 字本节课内容概述，用学生能直接复习的书面语；"
+                + "outline: 课堂脉络数组，4-8 条，每条不超过 60 字，按讲授顺序；"
+                + "keyPoints: 核心知识点数组，4-8 条，每条不超过 160 字，保留关键术语、公式、结论；"
+                + "assignments: 作业/考试/提交事项数组，每项是对象 {\"task\":\"具体任务\",\"due\":\"原文中的时间要求，没有则空字符串\"}，"
+                + "只收录文本明确布置的事项，没有就返回空数组；"
+                + "questions: 学生课后仍应弄清的问题数组，3-5 条，每条不超过 120 字，必须来自文本中讲得不清或可能没讲透的点；"
+                + "reviewCards: 复习自测卡数组，4-6 张，每张是 {\"q\":\"问题或名词解释题\",\"a\":\"依据课堂内容给出的答案\"}，"
+                + "答案不超过 200 字且必须来自原文；"
+                + "askTeacher: 2-4 条可直接发给老师或同学的礼貌提问句，第一人称、不超过 120 字，"
+                + "用于请求课件、文字稿、放慢语速或确认作业要求。";
+    }
+
+    private JSONObject normalizeStudyNotes(JSONObject p, String fallbackTitle) {
+        JSONObject o = new JSONObject();
+        String title = clip(p.optString("title", "").trim(), 80);
+        o.put("title", title.isEmpty() ? (fallbackTitle.isEmpty() ? "课堂学习笔记" : fallbackTitle) : title);
+        o.put("summary", clip(p.optString("summary", "").trim(), 400));
+        o.put("outline", normalizeStringArray(p.optJSONArray("outline"), 8, 80));
+        o.put("keyPoints", normalizeStringArray(p.optJSONArray("keyPoints"), 8, 200));
+
+        JSONArray assignments = new JSONArray();
+        JSONArray rawAssignments = p.optJSONArray("assignments");
+        if (rawAssignments != null) {
+            for (int i = 0; i < rawAssignments.length() && assignments.length() < 6; i++) {
+                JSONObject a = rawAssignments.optJSONObject(i);
+                if (a == null) continue;
+                String task = clip(a.optString("task", "").trim(), 160);
+                if (task.isEmpty()) continue;
+                JSONObject item = new JSONObject();
+                item.put("task", task);
+                item.put("due", clip(a.optString("due", "").trim(), 60));
+                assignments.put(item);
+            }
+        }
+        o.put("assignments", assignments);
+
+        o.put("questions", normalizeStringArray(p.optJSONArray("questions"), 5, 160));
+
+        JSONArray cards = new JSONArray();
+        JSONArray rawCards = p.optJSONArray("reviewCards");
+        if (rawCards != null) {
+            for (int i = 0; i < rawCards.length() && cards.length() < 6; i++) {
+                JSONObject c = rawCards.optJSONObject(i);
+                if (c == null) continue;
+                String q = clip(c.optString("q", "").trim(), 120);
+                String a = clip(c.optString("a", "").trim(), 300);
+                if (q.isEmpty() || a.isEmpty()) continue;
+                JSONObject card = new JSONObject();
+                card.put("q", q);
+                card.put("a", a);
+                cards.put(card);
+            }
+        }
+        o.put("reviewCards", cards);
+        o.put("askTeacher", normalizeStringArray(p.optJSONArray("askTeacher"), 4, 160));
+        o.put("_degraded", false);
+        return o;
+    }
+
+    /** 模型不可用时的规则降级：切句 → 关键词抽要点/作业 → 生成最低可用复习卡与提问句。 */
+    private JSONObject studyNotesFallback(String text, String title) {
+        JSONObject o = new JSONObject();
+        o.put("title", title.isEmpty() ? "课堂学习笔记（规则整理）" : title);
+
+        List<String> sentences = splitStudySentences(text);
+        String[] pointMarkers = {"定义", "概念", "重点", "核心", "原理", "定理", "公式", "方法", "结论",
+                "因为", "所以", "首先", "其次", "最后", "关键", "需要掌握", "指的是", "特点", "作用"};
+        String[] todoMarkers = {"作业", "提交", "截止", "deadline", "下周", "明天", "周五", "周一",
+                "考试", "复习", "预习", "报告", "论文", "交"};
+
+        List<String> points = new ArrayList<>();
+        JSONArray assignments = new JSONArray();
+        for (String s : sentences) {
+            if (points.size() < 8 && containsAny(s, pointMarkers)) points.add(s);
+            if (assignments.length() < 5 && containsAny(s, todoMarkers)) {
+                JSONObject item = new JSONObject();
+                item.put("task", s.length() > 160 ? s.substring(0, 160) : s);
+                item.put("due", "");
+                assignments.put(item);
+            }
+        }
+        // 关键词没命中时退化为较长的前几句，保证笔记不是空壳
+        if (points.isEmpty()) {
+            for (String s : sentences) {
+                if (points.size() >= 6) break;
+                if (s.length() >= 12) points.add(s);
+            }
+        }
+
+        JSONArray outline = new JSONArray();
+        for (int i = 0; i < sentences.size() && outline.length() < 6; i++) {
+            String s = sentences.get(i);
+            outline.put(s.length() > 60 ? s.substring(0, 60) : s);
+        }
+        JSONArray keyPoints = new JSONArray();
+        JSONArray cards = new JSONArray();
+        for (int i = 0; i < points.size(); i++) {
+            String p = points.get(i);
+            keyPoints.put(p.length() > 200 ? p.substring(0, 200) : p);
+            if (cards.length() < 4) {
+                JSONObject card = new JSONObject();
+                card.put("q", "复习要点 " + (cards.length() + 1) + "：请复述下面的内容");
+                card.put("a", p.length() > 300 ? p.substring(0, 300) : p);
+                cards.put(card);
+            }
+        }
+        JSONArray questions = new JSONArray()
+                .put("这节课的重点我想再确认一下，老师能否提示最需要优先复习的部分？")
+                .put("刚才有一处我没跟上，能否推荐对应的课件章节或参考资料？")
+                .put("请问课后作业的具体要求和提交截止时间是什么？");
+        JSONArray askTeacher = new JSONArray()
+                .put("老师您好，我是听障学生，课堂上有些内容没来得及看全字幕，能否把本节课的课件或文字稿分享给我？")
+                .put("这节课我有几个知识点没完全理解，方便课后向您请教吗？")
+                .put("请问作业的提交格式和截止时间能否用文字再发我一份？谢谢老师。");
+
+        o.put("summary", points.isEmpty()
+                ? "（智能概述暂不可用，以下为从原文按顺序提取的句子，请结合课件核对。）"
+                : clip(String.join(" ", points.subList(0, Math.min(2, points.size()))), 400));
+        o.put("outline", outline);
+        o.put("keyPoints", keyPoints);
+        o.put("assignments", assignments);
+        o.put("questions", questions);
+        o.put("reviewCards", cards);
+        o.put("askTeacher", askTeacher);
+        o.put("_degraded", true);
+        o.put("_degradedReason", "智能整理服务暂不可用，当前为按原文句子规则提取的结果");
+        return o;
+    }
+
+    private List<String> splitStudySentences(String text) {
+        List<String> list = new ArrayList<>();
+        if (text == null || text.isBlank()) return list;
+        // 先按换行/句末标点切，再清理转写常见的重复语气与多余空白
+        String[] parts = text.split("[\\r\\n。！？!?；;]+");
+        for (String raw : parts) {
+            String s = raw.replaceAll("[ \\t]+", " ").trim();
+            if (s.length() < 6) continue;
+            if (s.length() > 220) s = s.substring(0, 220);
+            if (!list.contains(s)) list.add(s);
+            if (list.size() >= 60) break;
+        }
+        return list;
+    }
+
+    private boolean containsAny(String s, String[] markers) {
+        for (String m : markers) {
+            if (s.contains(m)) return true;
+        }
+        return false;
+    }
+
+    // ==================== F7-2 本课内容追问（带可核验原文引用） ====================
+
+    /**
+     * 课堂学习护航二期：学生就当前课堂原文自由提问。
+     * 与普通聊天问答的区别：答案必须只依据传入的课堂转写，且 quotes 要逐字命中原文，
+     * 防止模型编造老师没讲过的内容；模型不可用时退化为基于二元词重合的原句检索。
+     *
+     * @return 契约 {"answer":"","quotes":[""],"_degraded":false} 的合法 JSON 字符串
+     */
+    public String studyAsk(String text, String question) {
+        String safeText = clip(text == null ? "" : text.trim(), 12000);
+        String safeQuestion = clip(question == null ? "" : question.trim(), 200);
+        if (safeText.length() < 20 || safeQuestion.length() < 2) {
+            return studyAskFallback(safeText, safeQuestion).toString();
+        }
+        try {
+            JSONObject parsed = parseJsonSafely(
+                    callWithCandidateFallback(safeQuestion, studyAskPrompt(safeText, safeQuestion)));
+            if (parsed != null) {
+                return normalizeStudyAsk(parsed, safeText, safeQuestion).toString();
+            }
+            log.warn("本课问答返回内容不是合法 JSON，改用规则检索降级");
+        } catch (Exception e) {
+            log.warn("本课问答调用失败，返回降级结果: {}", describeError(e));
+        }
+        return studyAskFallback(safeText, safeQuestion).toString();
+    }
+
+    private String studyAskPrompt(String notes, String question) {
+        return "你是专门帮助听障学生的课堂答疑助教。下面是本节课的实时转写或笔记（可能含错别字、口语重复），"
+                + "以及听障学生的课后提问。\n"
+                + "课堂原文：\n\"\"\"\n" + notes + "\n\"\"\"\n"
+                + "学生提问：" + question + "\n"
+                + "回答规则：1. 只能依据上面原文真实出现的内容回答，绝不允许虚构原文没有的知识点、数字或作业要求；"
+                + "原文没有依据时，answer 直接说明「这段课堂转写里没有提到……」并建议换个问法或向老师确认；"
+                + "2. answer 用简短清楚的书面语，不超过 220 字，适合听障学生课后复习；"
+                + "3. quotes 放 1-3 条与答案最相关的原文句子，必须从原文逐字摘录（允许截取，不得改写、不得拼接不同句子）；"
+                + "4. 严格只返回纯 JSON（不要 markdown 代码块）：{\"answer\":\"\",\"quotes\":[\"\"]}";
+    }
+
+    private JSONObject normalizeStudyAsk(JSONObject p, String text, String question) {
+        String answer = clip(p.optString("answer", "").trim(), 600);
+        if (answer.isEmpty()) {
+            return studyAskFallback(text, question);
+        }
+        JSONArray quotes = new JSONArray();
+        String normSource = normalizeForGround(text);
+        JSONArray rawQuotes = p.optJSONArray("quotes");
+        if (rawQuotes != null) {
+            for (int i = 0; i < rawQuotes.length() && quotes.length() < 3; i++) {
+                String q = clip(rawQuotes.optString(i, "").trim(), 220);
+                String nq = normalizeForGround(q);
+                // 引用必须能在原文中逐字（忽略标点/空白/大小写差异）核验，否则丢弃防编造
+                if (q.length() >= 6 && nq.length() >= 4 && normSource.contains(nq)) {
+                    quotes.put(q);
+                }
+            }
+        }
+        JSONObject o = new JSONObject();
+        o.put("answer", answer);
+        boolean degraded = false;
+        if (quotes.length() == 0) {
+            // 模型给了答案但没给可核验引用：用规则检索补原句，并明确标注部分降级
+            JSONObject fb = studyAskFallback(text, question);
+            JSONArray fbQuotes = fb.optJSONArray("quotes");
+            if (fbQuotes != null) {
+                for (int i = 0; i < fbQuotes.length() && quotes.length() < 3; i++) {
+                    quotes.put(fbQuotes.optString(i));
+                }
+            }
+            degraded = true;
+            o.put("_degradedReason", "智能回答未提供可核对的原文引用，已补充原文检索句子");
+        }
+        o.put("quotes", quotes);
+        o.put("_degraded", degraded);
+        return o;
+    }
+
+    /** 规则降级：问题二元词/英文数字词与原文句子做重合打分，取最相关 3 句并按原文顺序排列。 */
+    private JSONObject studyAskFallback(String text, String question) {
+        JSONObject o = new JSONObject();
+        List<String> sentences = splitStudySentences(text);
+        List<String> terms = studyQueryTerms(question);
+
+        String[] ranked = new String[3];
+        int[] scores = new int[3];
+        for (String s : sentences) {
+            int score = 0;
+            for (String t : terms) {
+                if (s.contains(t)) score += t.length() >= 2 ? 2 : 1;
+            }
+            if (score <= 0) continue;
+            if (score > scores[0]) {
+                scores[2] = scores[1]; ranked[2] = ranked[1];
+                scores[1] = scores[0]; ranked[1] = ranked[0];
+                scores[0] = score; ranked[0] = s;
+            } else if (score > scores[1]) {
+                scores[2] = scores[1]; ranked[2] = ranked[1];
+                scores[1] = score; ranked[1] = s;
+            } else if (score > scores[2]) {
+                scores[2] = score; ranked[2] = s;
+            }
+        }
+        List<String> picked = new ArrayList<>();
+        for (String s : ranked) {
+            if (s != null && !picked.contains(s)) picked.add(s);
+        }
+        // 按句子在原文中的先后顺序输出，引用读起来才连贯
+        picked.sort((a, b) -> Integer.compare(sentences.indexOf(a), sentences.indexOf(b)));
+
+        JSONArray quotes = new JSONArray();
+        for (String s : picked) quotes.put(s);
+
+        String answer;
+        if (quotes.length() > 0) {
+            answer = "智能答疑暂不可用，以下是课堂转写中与「" + clip(question, 30)
+                    + "」最相关的原文句子，请结合课件与老师的原话核对。";
+        } else {
+            answer = "这段课堂转写里没有找到与问题直接相关的内容。可以换个关键词（例如用老师反复提到的术语），"
+                    + "或补充更多课堂原文后再问；重要结论建议直接向老师确认。";
+        }
+        o.put("answer", answer);
+        o.put("quotes", quotes);
+        o.put("_degraded", true);
+        o.put("_degradedReason", "智能答疑服务暂不可用，当前为原文句子检索结果");
+        return o;
+    }
+
+    /** 从问题中抽取检索词：中文二元组 + 英文/数字词，去掉高频疑问模板二元组。 */
+    private List<String> studyQueryTerms(String question) {
+        LinkedHashSet<String> terms = new LinkedHashSet<>();
+        if (question == null) return new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9+\\-]{1,}").matcher(question);
+        while (m.find()) terms.add(m.group());
+
+        String compact = question.replaceAll("[\\p{P}\\p{Space}]+", "");
+        String[] stopBigrams = {"什么", "怎么", "为什", "哪些", "请问", "一下", "这个", "那个",
+                "可以", "我们", "你们", "他们", "需要", "多少", "为什", "么是", "是什", "如何"};
+        for (int i = 0; i < compact.length() - 1 && terms.size() < 24; i++) {
+            String b = compact.substring(i, i + 2);
+            boolean stop = false;
+            for (String sb : stopBigrams) {
+                if (b.equals(sb)) { stop = true; break; }
+            }
+            if (!stop) terms.add(b);
+        }
+        return new ArrayList<>(terms);
+    }
+
+    /** 去除标点、空白并转小写，用于「引用是否逐字来自原文」的可核验比对。 */
+    private String normalizeForGround(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[\\p{P}\\p{Z}]+", "").toLowerCase();
+    }
 
     /**
      * 拨打前降级模板：模型不可用时仍按通话目标的关键词给场景化问题，

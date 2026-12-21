@@ -235,6 +235,16 @@ export const SUGGEST_INTENTS = [
     ]
   },
   {
+    key: 'gov-insurance',
+    scenes: ['government'],
+    keywords: ['医保', '报销', '社保', '异地就医', '异地医保', '备案', '理赔'],
+    phrases: [
+      '请问医保报销需要准备哪些材料？',
+      '我想办理异地就医备案，请问流程是什么？',
+      '请问报销比例和到账时间是多少？'
+    ]
+  },
+  {
     key: 'gov-id',
     scenes: ['government'],
     keywords: ['身份证', '户口', '社保', '医保', '证明', '复印件'],

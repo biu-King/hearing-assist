@@ -13,7 +13,7 @@
     </h2>
 
     <p class="talk__lead">
-      打字或选一句常用语，点「朗读」让设备把话大声说出来。不需要麦克风，也不上传您输入的文字。
+      打字或选一句常用语，点「朗读」让设备把话大声说出来。朗读不需要麦克风；开启 AI 预测后，输入内容会经本系统后端调用智谱 GLM 生成候选。
     </p>
 
     <label class="field">
@@ -28,6 +28,20 @@
         @keydown="onInputKeydown"
       ></textarea>
     </label>
+
+    <div class="talk__ai">
+      <label class="talk__ai-switch">
+        <input
+          v-model="aiPredict"
+          type="checkbox"
+          aria-describedby="talk-ai-hint"
+        />
+        <span>智谱 AI 智能预测</span>
+      </label>
+      <p id="talk-ai-hint" class="talk__ai-hint">
+        输入至少 2 个字并稍作停顿，会自动推荐句子；带<b>「智能」</b>标签的是智谱 GLM 云端候选，其余是本机常用句式。
+      </p>
+    </div>
 
     <!-- 表达预测：打两个字就猜你接下来要说什么，↑↓ 选择、回车填入 -->
     <div v-if="candidates.length" class="suggest" role="group" aria-label="表达预测候选">
@@ -211,6 +225,9 @@ const candidates = ref([])
 /** 键盘高亮的候选下标，-1 表示无 */
 const activeIndex = ref(-1)
 const suggestLoading = ref(false)
+/** 智谱 GLM 云端预测开关；关闭后只保留零延迟本地句式 */
+const AI_PREDICT_KEY = 'ha_ai_predict_v1'
+const aiPredict = ref(readAiPredictPref())
 /** 采用候选后跳过一轮刷新，否则「猜自己猜的话」会无限循环 */
 let skipNext = false
 let debounceTimer = null
@@ -222,6 +239,14 @@ const remoteCache = new Map()
 let lastInput = ''
 /** 已上报过的「动作|输入|候选」，避免同一句话反复写日志 */
 const reportedKeys = new Set()
+
+function readAiPredictPref () {
+  try {
+    return localStorage.getItem(AI_PREDICT_KEY) !== 'off'
+  } catch (e) {
+    return true
+  }
+}
 
 /**
  * 上报采用/忽略。失败静默：个性化排序是「下次更准」，
@@ -265,7 +290,7 @@ function refreshSuggestions (val) {
   candidates.value = suggestLocal(input, props.scene, props.recentPoints)
   activeIndex.value = candidates.value.length ? 0 : -1
   // 只打了一个字时先不打扰服务端：中文单字歧义太大，等第二个字或停顿时再问
-  if (input.length >= 2) debounceTimer = setTimeout(() => loadRemote(input), 400)
+  if (input.length >= 2 && aiPredict.value) debounceTimer = setTimeout(() => loadRemote(input), 400)
 }
 
 /** 请求服务端候选（上文 + 模型），失败静默——本地候选已经够用 */
@@ -290,17 +315,27 @@ async function loadRemote (input) {
   }
 }
 
-/** 合并服务端候选：只追加、不重排，避免列表闪烁 */
+/**
+ * 合并服务端候选。
+ * 前两条本地候选先稳住即时反馈；云端「智能」候选插到第二屏优先级，
+ * 避免本地意图句占满 5 条后 GLM 候选永远沉底、用户误以为功能不存在。
+ */
 function mergeCandidates (list) {
-  const merged = candidates.value.slice()
-  const seen = new Set(merged.map((c) => c.text))
+  const current = candidates.value.slice()
+  const seen = new Set(current.map((c) => c.text))
+  const remoteModel = []
+  const remoteOther = []
   for (const c of list) {
-    if (merged.length >= 5) break
     const t = String((c && c.text) || '').trim()
     if (!t || seen.has(t)) continue
     seen.add(t)
-    merged.push({ text: t, source: (c && c.source) || 'model', score: Number(c && c.score) || 0 })
+    const item = { text: t, source: (c && c.source) || 'model', score: Number(c && c.score) || 0 }
+    if (item.source === 'model') remoteModel.push(item)
+    else remoteOther.push(item)
   }
+  const pinned = current.slice(0, 2)
+  const trailing = current.slice(2)
+  const merged = [...pinned, ...remoteModel, ...remoteOther, ...trailing].slice(0, 5)
   candidates.value = merged
   if (activeIndex.value < 0 && merged.length) activeIndex.value = 0
 }
@@ -339,6 +374,15 @@ function onInputKeydown (e) {
 
 watch(text, (val) => refreshSuggestions(val))
 watch(() => props.scene, () => refreshSuggestions(text.value))
+watch(aiPredict, (enabled) => {
+  try {
+    localStorage.setItem(AI_PREDICT_KEY, enabled ? 'on' : 'off')
+  } catch (e) { /* 隐私模式等场景忽略持久化失败 */ }
+  clearTimeout(debounceTimer)
+  requestSeq++
+  suggestLoading.value = false
+  refreshSuggestions(text.value)
+})
 onBeforeUnmount(() => clearTimeout(debounceTimer))
 
 /** 供父组件在「采用回复建议」后聚焦并滚动到此处 */
@@ -385,6 +429,45 @@ defineExpose({ focusInput })
   font-size: var(--fs-small);
   line-height: 1.6;
   color: var(--c-text-sub);
+}
+
+.talk__ai {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background-color: rgba(14, 159, 110, 0.06);
+  border: 1px solid rgba(14, 159, 110, 0.22);
+  border-radius: var(--radius-sm);
+}
+
+.talk__ai-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--c-accent-text);
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--c-accent-text);
+  }
+}
+
+.talk__ai-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--c-text-sub);
+
+  b {
+    color: var(--c-accent-text);
+  }
 }
 
 .talk__input {

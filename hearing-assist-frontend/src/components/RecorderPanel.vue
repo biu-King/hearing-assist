@@ -109,14 +109,19 @@
         <span>自动分段（边说边出字）</span>
       </label>
       <select v-model="vadLevel" class="vad-toggle__select" aria-label="自动分段灵敏度"
-              :disabled="!vadOn || state === 'recording'">
+              :disabled="!vadOn"
+              title="先勾选左侧「自动分段（边说边出字）」，灵敏度才会生效；录音中也可随时调整">
         <option value="low">低灵敏度</option>
         <option value="medium">中灵敏度</option>
         <option value="high">高灵敏度</option>
       </select>
+      <!-- 未开启自动分段时明确告知依赖关系，避免下拉看起来「点了没反应」 -->
+      <p v-if="!vadOn" class="vad-toggle__hint">
+        勾选左侧「自动分段（边说边出字）」后，说完停顿约 1 秒会自动切段上屏，灵敏度届时可选。
+      </p>
       <!-- 环境很吵时自动抬高分段门槛，这里告诉用户一句，避免「怎么老是切错」的无解感 -->
-      <p v-if="noiseAdjusted" class="vad-toggle__note" role="status">
-        环境较吵，已自动提高分段门槛；仍切得不对可把灵敏度调高一档。
+      <p v-else-if="noiseAdjusted" class="vad-toggle__note" role="status">
+        环境较吵，已自动提高分段门槛；仍切得不对可直接把灵敏度调高一档（录音中也能调）。
       </p>
     </div>
 
@@ -185,7 +190,17 @@ const recorder = new WavRecorder()
 const vadOn = ref(props.vadEnabled)
 const vadLevel = ref(props.vadSensitivity)
 watch(vadOn, (v) => emit('update:vadEnabled', v))
-watch(vadLevel, (v) => emit('update:vadSensitivity', v))
+watch(vadLevel, (v) => {
+  emit('update:vadSensitivity', v)
+  // 录音中切换档位时热更新到正在运行的 VAD，无需停止重录
+  if (vadDetector && typeof vadDetector.setSensitivity === 'function') {
+    vadDetector.setSensitivity(v)
+  }
+})
+/* 父组件在 onMounted 里从 localStorage 恢复设置时，prop 会晚于本组件初始化到达，
+   必须反向同步进本地副本，否则刷新后勾选/档位总是显示默认值（看起来像设置没生效）。 */
+watch(() => props.vadEnabled, (v) => { vadOn.value = !!v })
+watch(() => props.vadSensitivity, (v) => { if (v) vadLevel.value = v })
 
 /** idle(待录制) | recording(录音中) | processing(识别中) */
 const state = ref('idle')
@@ -687,13 +702,23 @@ onBeforeUnmount(() => {
   input { width: 18px; height: 18px; accent-color: var(--c-primary); }
 }
 
-/* 噪声自适应提示：占满一行，别挤在开关旁边 */
-.vad-toggle__note {
+/* 噪声自适应提示 / 未开启引导：占满一行，别挤在开关旁边 */
+.vad-toggle__note,
+.vad-toggle__hint {
   flex: 1 0 100%;
   margin: 0;
   font-size: var(--fs-small);
   line-height: 1.6;
   color: var(--c-text-sub);
+}
+
+.vad-toggle__hint {
+  color: var(--c-primary-dark, #1d4ed8);
+}
+
+.vad-toggle__select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .vad-toggle__select {

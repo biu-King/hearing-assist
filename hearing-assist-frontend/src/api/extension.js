@@ -79,6 +79,34 @@ export function fetchCallEscort (stage, payload = {}) {
   return request('post', '/ext/call-escort', { stage, ...payload })
 }
 
+// ==================== F7 课堂学习护航 ====================
+
+/**
+ * 把课堂/讲座/网课转写或粘贴笔记结构化为可复习资产。
+ *
+ * @param {{text:string, title?:string}} payload
+ * @returns {Promise<{stage?:string, resultJson:string}>} resultJson 需调用方 JSON.parse
+ */
+export async function fetchStudyNotes (payload = {}) {
+  // 长课堂文本的结构化耗时高于普通接口，单独放宽到 60s；失败由组件保留原文
+  const { data } = await http.post('/ext/study-notes', payload, { timeout: 60000 })
+  if (data.code !== 0) throw new Error(data.msg || '学习笔记生成失败')
+  return data.data
+}
+
+/**
+ * 课堂学习护航二期：就当前课堂原文追问。
+ *
+ * @param {{text:string, question:string}} payload
+ * @returns {Promise<{resultJson:string}>} resultJson 需调用方 JSON.parse；
+ *   契约 {answer, quotes:string[], _degraded, _degradedReason?}
+ */
+export async function fetchStudyAsk (payload = {}) {
+  const { data } = await http.post('/ext/study-ask', payload, { timeout: 45000 })
+  if (data.code !== 0) throw new Error(data.msg || '提问失败')
+  return data.data
+}
+
 // ==================== 使用声明（第三方与模型披露） ====================
 
 /**
@@ -111,7 +139,7 @@ export function fetchDisclosure () {
  * @returns {Promise<{candidates:Array<{text:string, source:string, score:number}>, degraded:boolean}>}
  */
 export async function fetchSuggest (text, scene, conversationId) {
-  const { data } = await http.post('/ext/suggest', { text, scene, conversationId }, { timeout: 3500 })
+  const { data } = await http.post('/ext/suggest', { text, scene, conversationId }, { timeout: 8000 })
   if (data.code !== 0) throw new Error(data.msg || '预测失败')
   return data.data || { candidates: [], degraded: true }
 }

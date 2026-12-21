@@ -226,13 +226,76 @@ public class ExtensionController {
         }
     }
 
+    // ==================== F7 课堂学习护航 ====================
+
+    /**
+     * 课堂学习护航：把课堂/讲座/网课转写或粘贴笔记结构化为可复习资产。
+     *
+     * body: {text, title?}
+     * 返回 data.resultJson（与 call-escort 一致，JSON 字符串透传并经敏感字段清洗），
+     * 内含 title/summary/outline/keyPoints/assignments/questions/reviewCards/askTeacher/_degraded。
+     * 模型不可用时 LLMService 直接返回规则降级结果，HTTP 仍为 code=0，由前端展示降级提示。
+     */
+    @PostMapping(value = "/study-notes", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> studyNotes(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String text = str(body.get("text")).trim();
+        if (text.length() < 20) return fail(result, "课堂内容太短，请至少粘贴 20 个字的转写或笔记");
+        if (text.length() > 12000) text = text.substring(0, 12000);
+        String title = str(body.get("title")).trim();
+        if (title.length() > 80) title = title.substring(0, 80);
+        try {
+            String resultJson = llmService.studyNotes(text, title);
+            JSONObject data = new JSONObject();
+            data.put("resultJson", UserFacingError.sanitizePayload(resultJson));
+            logService.record(LogService.ACTOR_USER, uid, null,
+                    "STUDY_NOTES_GENERATE", "课堂学习护航·结构化笔记");
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("课堂学习护航异常", e);
+            return fail(result, UserFacingError.of(e, "学习笔记生成失败，请稍后重试或先使用原文转写"));
+        }
+    }
+
+    /**
+     * 课堂学习护航二期：就当前课堂原文追问，答案只依据原文并带可核验引用句。
+     *
+     * body: {text, question}
+     * 返回 data.resultJson：{answer, quotes[], _degraded, _degradedReason?}
+     */
+    @PostMapping(value = "/study-ask", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<JSONObject> studyAsk(@RequestBody Map<String, Object> body, HttpSession session) {
+        JSONObject result = new JSONObject();
+        Long uid = currentUserId(session);
+        if (uid == null) return fail(result, "尚未登录，请先登录");
+        String text = str(body.get("text")).trim();
+        if (text.length() < 20) return fail(result, "课堂原文太短，无法基于它回答问题");
+        if (text.length() > 12000) text = text.substring(0, 12000);
+        String question = str(body.get("question")).trim();
+        if (question.length() < 2) return fail(result, "请先输入你想弄清的问题");
+        if (question.length() > 200) question = question.substring(0, 200);
+        try {
+            String resultJson = llmService.studyAsk(text, question);
+            JSONObject data = new JSONObject();
+            data.put("resultJson", UserFacingError.sanitizePayload(resultJson));
+            logService.record(LogService.ACTOR_USER, uid, null,
+                    "STUDY_ASK", "课堂学习护航·本课追问");
+            return ok(result, data);
+        } catch (Exception e) {
+            log.error("课堂本课追问异常", e);
+            return fail(result, UserFacingError.of(e, "提问失败，请稍后重试，或先把问题记在笔记里"));
+        }
+    }
+
     // ==================== F1 表达预测 ====================
 
     /**
      * 表达预测：根据输入框已有文字、场景与当前会话上文，给出「接下来可能要说什么」。
      *
      * 前端会先用本地句式立刻出候选（不依赖网络），这个接口只负责补充
-     * 上文候选与模型候选。模型 3 秒硬超时，失败时返回本地候选并标 degraded，
+     * 上文候选与模型候选。模型 6.5 秒硬超时，失败时返回本地候选并标 degraded，
      * 输入体验不会因为上游不可用而中断。
      *
      * body: {text, scene, conversationId}
