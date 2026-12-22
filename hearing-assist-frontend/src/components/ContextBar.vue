@@ -314,4 +314,16 @@ const pickups = [
   color: var(--c-text-sub);
 }
 
+/* V4.6 手机端：场景胶囊与语种/拾音下拉是首屏最高频控件，
+   触控高度从 38 提到 42，拇指点选更稳；视觉密度基本不变。 */
+@media (max-width: 767px) {
+  .ctx__chip {
+    min-height: 42px;
+    padding: 0 14px;
+  }
+
+  .ctx__select {
+    min-height: 42px;
+  }
+}
 </style>

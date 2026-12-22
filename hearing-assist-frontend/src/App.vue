@@ -720,18 +720,21 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RecorderPanel from './components/RecorderPanel.vue'
 import SummaryCards from './components/SummaryCards.vue'
 import TalkBackPanel from './components/TalkBackPanel.vue'
-import HistoryList from './components/HistoryList.vue'
+// V4.6：历史记录仅在抽屉中打开，改为异步 chunk，减小首屏 JS 体积
+const loadHistoryList = () => import('./components/HistoryList.vue')
+const HistoryList = defineAsyncComponent(loadHistoryList)
 import ConsentDialog from './components/ConsentDialog.vue'
 import OnboardingGuide from './components/OnboardingGuide.vue'
 import BrandMark from './components/BrandMark.vue'
 import SoundWave from './components/SoundWave.vue'
 import AuthPanel from './components/AuthPanel.vue'
 import AccountBar from './components/AccountBar.vue'
-import AdminDashboard from './components/AdminDashboard.vue'
+// V4.6：管理台仅管理员可见，异步拆包（源码 32KB，不占普通用户首屏）
+const AdminDashboard = defineAsyncComponent(() => import('./components/AdminDashboard.vue'))
 import ShareCard from './components/ShareCard.vue'
 import { BRAND } from './data/brand.js'
 import { fetchHistory, deleteRecord, confirmRecord } from './api/communication.js'
@@ -743,11 +746,14 @@ import { confirmDialog } from './composables/useConfirm.js'
 import { toastError, toastInfo, toastSuccess, toastWarn } from './composables/useToast.js'
 import ContextBar from './components/ContextBar.vue'
 import ConversationBar from './components/ConversationBar.vue'
-import TermManager from './components/TermManager.vue'
+// V4.6：词库/剧本/视觉朗读/翻译均为抽屉内低频面板，按需加载独立 chunk
+const loadTermManager = () => import('./components/TermManager.vue')
+const TermManager = defineAsyncComponent(loadTermManager)
 import CorrectionNote from './components/CorrectionNote.vue'
-import PlaybookPanel from './components/PlaybookPanel.vue'
-import VisionReader from './components/VisionReader.vue'
-import TranslatePanel from './components/TranslatePanel.vue'
+const loadPlaybookPanel = () => import('./components/PlaybookPanel.vue')
+const PlaybookPanel = defineAsyncComponent(loadPlaybookPanel)
+const VisionReader = defineAsyncComponent(() => import('./components/VisionReader.vue'))
+const TranslatePanel = defineAsyncComponent(() => import('./components/TranslatePanel.vue'))
 import CoachPanel from './components/CoachPanel.vue'
 import CallEscortPanel from './components/CallEscortPanel.vue'
 import StudyPanel from './components/StudyPanel.vue'
@@ -1220,11 +1226,44 @@ function onCoachResult (result) {
   coachResult.value = result && typeof result === 'object' ? result : null
 }
 
+/**
+ * V4.6 手机端弹层滚动锁：抽屉 / 紧急卡 / 快捷帮助 / 隐私同意 / 新手引导
+ * 任一全屏弹层打开时锁定背景滚动，关闭后恢复，避免手机上弹层背后的页面跟着滑动。
+ */
+const overlayOpen = computed(() => Boolean(
+  drawerMode.value || emergencyOpen.value || quickHelpOpen.value || showConsent.value || showGuide.value
+))
+watch(overlayOpen, (open) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+})
+
+/**
+ * V4.6 空闲预取高频抽屉 chunk（剧本 / 词库 / 历史），让第一次打开近乎零等待；
+ * 省流模式或 2G 慢网下跳过，不与首屏和录音关键路径抢带宽。
+ */
+function prefetchDrawerChunks () {
+  try {
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+    if (conn && (conn.saveData || /(^|-)(2g|slow-2g)$/.test(conn.effectiveType || ''))) return
+    const run = () => {
+      loadPlaybookPanel()
+      loadTermManager()
+      loadHistoryList()
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 3500 })
+    } else {
+      window.setTimeout(run, 2200)
+    }
+  } catch (e) { /* 预取失败不影响按需加载 */ }
+}
+
 onMounted(() => {
   restoreContext()
   restoreFocusMode()
   restoreTaskMode()
   bootstrap()
+  prefetchDrawerChunks()
   window.addEventListener('keydown', onDrawerKeydown)
   window.addEventListener('resize', updateSideSticky)
   // V4.4：桌面双栏断点用 matchMedia 实时跟踪（旋转/拖拽窗口都能正确退出专注态）
@@ -1242,6 +1281,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onDrawerKeydown)
   window.removeEventListener('resize', updateSideSticky)
   if (desktopMq) desktopMq.removeEventListener('change', onDesktopMqChange)
+  // V4.6：组件销毁时确保滚动锁被释放
+  document.body.style.overflow = ''
 })
 
 /** 右栏是否吸顶（桌面双栏启用） */
@@ -2328,6 +2369,9 @@ function parseSummary (json) {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* V4.6：抽屉滚到顶/底时不把滚动链传给背后的页面 */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 抽屉内导航：与「会话产物」标签同一套语言——下划线 + 朱砂选中线，
@@ -2637,10 +2681,17 @@ function parseSummary (json) {
     left: 0;
     width: auto;
     max-height: 90vh;
+    /* V4.6：支持动态视口高度的手机浏览器（地址栏伸缩时不被遮挡） */
+    max-height: 92dvh;
     border-left: 0;
     border-top: 1px solid var(--c-border-strong);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     animation-name: drawerInBottom;
+  }
+
+  /* V4.6：手机端遮罩去掉毛玻璃后略加深，保证抽屉与背景的层次 */
+  .drawer__mask {
+    background-color: rgba(20, 24, 32, 0.46);
   }
 }
 
@@ -3069,14 +3120,25 @@ function parseSummary (json) {
     padding: 16px 14px 18px;
   }
 
-  /* 抽屉四个页签（全部工具 + 剧本/词库/历史）：收窄间距，极端窄屏允许换行 */
+  /* V4.6：抽屉四个页签（全部工具 / 场景剧本 / 我的词库 / 历史记录）
+     固定单行四等份：360px 窄屏也不换行掉落，触控高度加到 44px。 */
   .drawer__tabs {
-    flex-wrap: wrap;
-    row-gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
   }
 
   .drawer__tab {
-    padding: 0 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
   }
 
   /* ---------- 五槽任务栏：听 / 说 / 录音 / 学 / 工具 ---------- */

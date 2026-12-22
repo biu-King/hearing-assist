@@ -389,4 +389,11 @@ function speak (text, index) {
   width: 15px;
   height: 15px;
 }
+
+/* V4.6 手机端：剧本卡内「朗读 / 说这句」按钮触控高度 34 → 40 */
+@media (max-width: 767px) {
+  .phrase__btn {
+    min-height: 40px;
+  }
+}
 </style>

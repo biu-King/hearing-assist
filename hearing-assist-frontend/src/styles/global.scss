@@ -1072,3 +1072,31 @@ ul {
   }
 }
 
+/* ============================================================
+   V4.6 手机端操作与性能加固（2026-12-21 真机口径审计驱动）
+   1. 手机端关闭大面积 backdrop-filter：中低端 GPU 上毛玻璃会造成
+      弹层/滚动掉帧，本应用弹层底色均为高不透明度，去掉后层次仍清晰。
+   2. 全局小号按钮在手机上保底 40px 触控高度。
+   3. 历史长列表跳过屏外记录渲染（content-visibility），几百条也不卡。
+   ============================================================ */
+@media (max-width: 767px) {
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .btn--small {
+    min-height: 40px;
+  }
+}
+
+/* 历史记录抽屉可能累积数百条：屏外行跳过布局与绘制，
+   contain-intrinsic-size 给占位高度，滚动条长度保持稳定。
+   老浏览器不识别该属性时自动忽略，退化为普通全量渲染。 */
+.history__list .record-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+

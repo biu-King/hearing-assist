@@ -24,6 +24,15 @@ export default defineConfig({
     // 一体化打包：前端产物直接输出到后端的静态资源目录，
     // 由 Spring Boot 单端口 8080 托管，无需再单独启动前端服务。
     outDir: '../hearing-assist-backend-system/src/main/resources/static',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // V4.6：vue/axios 独立 vendor chunk，业务迭代时用户仍可复用浏览器长缓存；
+        // 抽屉/管理台等低频重组件在 App.vue 中以 defineAsyncComponent 自动拆包。
+        manualChunks: {
+          vendor: ['vue', 'axios']
+        }
+      }
+    }
   }
 })
